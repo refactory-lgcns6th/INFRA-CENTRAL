@@ -79,10 +79,11 @@ jobs:
               body: '### terraform plan (central)\n```\n' + body + '\n```'
             });
 
-  # main 병합 후, Environment "central" 승인을 거쳐야 실행
+  # 사람이 Actions 화면에서 직접 실행(Run workflow)할 때만, main 브랜치에서만 실행.
+  # 비공개 레포라 지금 요금제에서는 Environment 승인자를 지정할 수 없어 수동 실행으로 대신한다.
   apply:
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_APPLY_ROLE_ARN != ''
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.AWS_APPLY_ROLE_ARN != ''
     runs-on: ubuntu-latest
     environment: central
     steps:

@@ -46,7 +46,13 @@
    terraform init -backend-config=backend.hcl
    terraform plan
    ```
-6. 이후는 PR로만 바꾼다. PR에서 plan 결과가 댓글로 달리고, main 병합 후 Environment `central` 승인을 누르면 apply된다.
+6. 이후는 PR로만 바꾼다. PR에서 plan 결과가 댓글로 달린다.
+7. 적용은 main 병합 후 Actions → terraform → **Run workflow**(main)를 직접 눌렀을 때만 된다. 병합만으로는 AWS가 바뀌지 않는다.
+
+## GitHub 설정 (현재)
+
+- Environment `central`: main 브랜치에서만 배포 가능. apply 역할은 이 Environment에서만 쓸 수 있다(OIDC 조건).
+- 비공개 레포라 지금 org 요금제(무료)에서는 **브랜치 보호와 Environment 승인자 지정이 적용되지 않는다.** 그래서 apply를 수동 실행으로 제한했다. Team 요금제가 되면 main 보호(PR·CI 필수)와 승인자 지정을 켠다.
 
 ## 계정 연결 전에도 되는 것
 
