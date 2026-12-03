@@ -1,0 +1,96 @@
+variable "project" {
+  description = "자원 이름 앞에 붙는 말"
+  type        = string
+  default     = "venfit"
+}
+
+variable "region" {
+  type    = string
+  default = "ap-northeast-2"
+}
+
+variable "aws_profile" {
+  description = "로컬 apply용 AWS 프로필 이름. CI에서는 빈 값"
+  type        = string
+  default     = ""
+}
+
+# ---------- 네트워크 ----------
+variable "vpc_cidr" {
+  type    = string
+  default = "10.20.0.0/16"
+}
+
+variable "azs" {
+  description = "RDS 서브넷 그룹이 AZ 2개를 요구해서 2개를 둔다(DB 자체는 단일 AZ)"
+  type        = list(string)
+  default     = ["ap-northeast-2a", "ap-northeast-2c"]
+}
+
+# ---------- DB ----------
+variable "db_instance_class" {
+  type    = string
+  default = "db.t4g.micro"
+}
+
+variable "db_allocated_storage" {
+  type    = number
+  default = 20
+}
+
+variable "db_engine_version" {
+  type    = string
+  default = "16"
+}
+
+variable "db_deletion_protection" {
+  description = "시연 기간이 끝나면 false로 바꾸고 지운다"
+  type        = bool
+  default     = true
+}
+
+# ---------- 수집 배치 ----------
+variable "collector_image_tag" {
+  description = "CENTRAL 앱 CI가 ECR에 올린 이미지 태그"
+  type        = string
+  default     = "bootstrap"
+}
+
+variable "collector_cpu" {
+  type    = number
+  default = 1024
+}
+
+variable "collector_memory" {
+  type    = number
+  default = 2048
+}
+
+variable "collector_schedule" {
+  description = "EventBridge Scheduler 식(서울 시간). 기본: 매일 03:00"
+  type        = string
+  default     = "cron(0 3 * * ? *)"
+}
+
+variable "collector_schedule_enabled" {
+  description = "비용이 걱정되면 false로 두고 손으로만 돌린다"
+  type        = bool
+  default     = true
+}
+
+# ---------- 비용 ----------
+variable "budget_limit_usd" {
+  type    = number
+  default = 30
+}
+
+variable "budget_emails" {
+  description = "예산 경보를 받을 메일"
+  type        = list(string)
+  default     = []
+}
+
+variable "log_retention_days" {
+  type    = number
+  default = 30
+}

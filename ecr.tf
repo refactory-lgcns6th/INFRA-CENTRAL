@@ -1,0 +1,25 @@
+# 수집 배치 이미지(collector, glossary, bundle, migrate 명령을 한 이미지에)
+resource "aws_ecr_repository" "collector" {
+  name                 = "${local.name}/collector"
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+
+resource "aws_ecr_lifecycle_policy" "collector" {
+  repository = aws_ecr_repository.collector.name
+  policy = jsonencode({
+    rules = [{
+      rulePriority = 1
+      description  = "최근 이미지 10개만 남김"
+      selection = {
+        tagStatus   = "any"
+        countType   = "imageCountMoreThan"
+        countNumber = 10
+      }
+      action = { type = "expire" }
+    }]
+  })
+}

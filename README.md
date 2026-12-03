@@ -1,0 +1,73 @@
+# INFRA-CENTRAL
+
+벤핏 **중앙 서버** 인프라(Terraform). 벤핏이 직접 운영하는 계정(지금은 팀원 개인 AWS 계정, 서울 리전)에만 배포한다.
+고객사에 설치하는 사내 벤핏 인프라는 [INFRA-CUSTOMER](https://github.com/refactory-lgcns6th/INFRA-CUSTOMER) 레포에 있다.
+
+## 만드는 것
+
+| 파일 | 자원 | 비고 |
+|---|---|---|
+| `network.tf` | VPC, 퍼블릭 서브넷(수집 배치), 프라이빗 서브넷(DB), 보안 그룹 | NAT 없음 |
+| `rds.tf` | PostgreSQL 16, db.t4g.micro, 단일 AZ | 비밀번호는 RDS가 Secrets Manager에 자동 생성 |
+| `s3.tf` | `raw`(크롤링·공공데이터 원문), `bundle`(Parquet 배포 묶음) | 퍼블릭 차단, 암호화, 직전본 30일 |
+| `ecr.tf` | 수집 배치 이미지 저장소 | 최근 10개만 보관 |
+| `batch.tf` | ECS Fargate 작업 + EventBridge Scheduler(매일 03:00 KST) | 같은 작업으로 `migrate`도 실행 |
+| `api.tf` | 배포 API(Lambda 함수 URL) | 고객사 키 확인 → S3 서명 URL. VPC 밖 |
+| `secrets.tf` | 공공 API 키, 고객사 키, 묶음 서명 키 자리 | 값은 코드에 넣지 않음 |
+| `budget.tf` | 월 예산 경보(기본 $30) | |
+| `bootstrap/` | state 버킷, GitHub OIDC, plan·apply 역할 | 계정마다 맨 처음 한 번 |
+
+테이블(14개)은 여기서 만들지 않는다. 중앙 앱 레포의 `migrations/`가 만든다.
+
+## 앱 레포와 나누는 일
+
+- **INFRA-CENTRAL (여기):** 상자를 만든다. ECR, Fargate 작업 정의, Lambda 함수, 스케줄.
+- **중앙 앱 레포:** 내용물을 넣는다. 이미지를 빌드해 ECR에 올리고 `collector_image_tag`를 갱신하거나 새 작업 정의를 등록한다. Lambda 코드를 갱신한다.
+- `lambda/distribution_api/`는 처음 만들 때 넣는 자리 채움 코드다. 실제 코드는 앱 CI가 올린다(`ignore_changes`).
+
+## 처음 시작하는 순서 (계정 만든 뒤)
+
+1. 루트 계정에 MFA를 걸고, 루트 액세스 키는 만들지 않는다.
+2. 콘솔에서 Terraform용 IAM 사용자를 만들고 노트북에 프로필 `venfit-central`로 등록한다.
+3. bootstrap (로컬 state):
+   ```
+   cd bootstrap
+   terraform init
+   terraform apply -var aws_profile=venfit-central
+   ```
+   출력값 `state_bucket`, `plan_role_arn`, `apply_role_arn`을 적어 둔다.
+4. GitHub 레포 설정 → Variables
+   - 레포 변수: `AWS_REGION=ap-northeast-2`, `TF_STATE_BUCKET=<state_bucket>`, `AWS_PLAN_ROLE_ARN=<plan_role_arn>`, `BUDGET_EMAILS=["메일"]`
+   - Environment `central` 변수: `AWS_APPLY_ROLE_ARN=<apply_role_arn>`
+5. 본체:
+   ```
+   cp backend.hcl.example backend.hcl        # 버킷 이름 채움
+   cp terraform.tfvars.example terraform.tfvars
+   terraform init -backend-config=backend.hcl
+   terraform plan
+   ```
+6. 이후는 PR로만 바꾼다. PR에서 plan 결과가 댓글로 달리고, main 병합 후 Environment `central` 승인을 누르면 apply된다.
+
+## 계정 연결 전에도 되는 것
+
+PR마다 `terraform fmt`, `validate`, `tflint`가 돈다(AWS 접속 없음). plan·apply 작업은 위 변수가 비어 있으면 건너뛴다.
+
+```
+terraform init -backend=false
+terraform validate
+```
+
+## 지킬 것
+
+- 루트 계정 키로 배포하지 않는다. CI는 OIDC 역할만 쓴다.
+- `*.tfvars`, `backend.hcl`, `*.tfstate`는 커밋하지 않는다(.gitignore).
+- 비밀 값은 Secrets Manager에만 넣는다.
+  ```
+  aws secretsmanager put-secret-value --secret-id venfit-central/public-api-keys --secret-string '{"data_go_kr":"..."}'
+  ```
+- 시연이 끝나면 `db_deletion_protection = false`로 바꾸고 `terraform destroy`. state 버킷은 bootstrap에서 따로 지운다.
+
+## 예상 비용 (서울, 50일)
+
+약 $45~55. RDS t4g.micro 약 $30, 저장소 약 $5, 공인 IP 약 $6, Fargate·S3·Lambda 약 $10 이하.
+NAT와 인터페이스 엔드포인트를 두지 않아 고정비를 줄였다.

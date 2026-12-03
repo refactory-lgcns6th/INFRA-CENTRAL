@@ -1,0 +1,9 @@
+# 복사해서 terraform.tfvars 로 쓴다 (terraform.tfvars 는 커밋하지 않음)
+aws_profile   = "venfit-central"
+budget_emails = ["you@example.com"]
+
+# 필요할 때만 바꾸는 값
+# db_instance_class          = "db.t4g.small"
+# collector_image_tag        = "2026-12-10-abc1234"
+# collector_schedule_enabled = false
+# db_deletion_protection     = false   # 시연 끝나고 지울 때

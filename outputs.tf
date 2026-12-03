@@ -1,0 +1,42 @@
+output "db_endpoint" {
+  value = aws_db_instance.central.address
+}
+
+output "db_master_secret_arn" {
+  description = "RDS가 만든 마스터 계정 비밀 값 위치"
+  value       = aws_db_instance.central.master_user_secret[0].secret_arn
+}
+
+output "raw_bucket" {
+  value = aws_s3_bucket.this["raw"].bucket
+}
+
+output "bundle_bucket" {
+  value = aws_s3_bucket.this["bundle"].bucket
+}
+
+output "collector_ecr_url" {
+  description = "CENTRAL 앱 CI가 이미지를 올릴 곳"
+  value       = aws_ecr_repository.collector.repository_url
+}
+
+output "ecs_cluster" {
+  value = aws_ecs_cluster.this.name
+}
+
+output "collector_task_definition" {
+  value = aws_ecs_task_definition.collector.family
+}
+
+output "collector_run_network" {
+  description = "aws ecs run-task로 손으로 돌릴 때 쓰는 네트워크 값"
+  value = {
+    subnets         = module.vpc.public_subnets
+    security_groups = [aws_security_group.collector.id]
+  }
+}
+
+output "distribution_api_url" {
+  description = "고객사 미러링 작업이 부를 주소"
+  value       = aws_lambda_function_url.distribution_api.function_url
+}

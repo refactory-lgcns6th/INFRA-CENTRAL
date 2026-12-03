@@ -1,0 +1,80 @@
+# raw    : 크롤링·공공데이터 원문 (업체 x URL 최신본 + 직전본 30일)
+# bundle : 고객사에 내려줄 Parquet 배포 묶음 (스냅샷 + 변경분 + 서명)
+locals {
+  buckets = {
+    raw    = "${local.name}-raw-${local.account_id}"
+    bundle = "${local.name}-bundle-${local.account_id}"
+  }
+}
+
+resource "aws_s3_bucket" "this" {
+  for_each = local.buckets
+  bucket   = each.value
+}
+
+resource "aws_s3_bucket_public_access_block" "this" {
+  for_each = aws_s3_bucket.this
+  bucket   = each.value.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_ownership_controls" "this" {
+  for_each = aws_s3_bucket.this
+  bucket   = each.value.id
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
+  for_each = aws_s3_bucket.this
+  bucket   = each.value.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_versioning" "raw" {
+  bucket = aws_s3_bucket.this["raw"].id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "raw" {
+  bucket     = aws_s3_bucket.this["raw"].id
+  depends_on = [aws_s3_bucket_versioning.raw]
+
+  rule {
+    id     = "keep-previous-30-days"
+    status = "Enabled"
+    filter {}
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "bundle" {
+  bucket = aws_s3_bucket.this["bundle"].id
+
+  rule {
+    id     = "expire-old-deltas"
+    status = "Enabled"
+    filter {
+      prefix = "deltas/"
+    }
+    expiration {
+      days = 90
+    }
+  }
+}
