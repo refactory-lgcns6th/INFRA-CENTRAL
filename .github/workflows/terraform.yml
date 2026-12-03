@@ -41,7 +41,7 @@ jobs:
       - run: terraform init -backend=false -input=false
       - run: terraform validate
       - uses: terraform-linters/setup-tflint@v4
-      - run: tflint --init && tflint --config "$GITHUB_WORKSPACE/.tflint.hcl" --format compact
+      - run: tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl" && tflint --config "$GITHUB_WORKSPACE/.tflint.hcl" --format compact
 
   # 계정 연결 후(변수 AWS_PLAN_ROLE_ARN 설정 시)에만 실행
   plan:
