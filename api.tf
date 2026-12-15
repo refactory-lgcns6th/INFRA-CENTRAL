@@ -1,5 +1,6 @@
-# 배포 API: 고객사 미러링 작업이 부른다.
-# 고객사 키 확인 -> 짧게 유효한 S3 서명 URL을 돌려준다. 묶음 파일 자체는 S3에서 받는다.
+# 배포 API: 고객사 동기화 작업(mirror)이 부른다.
+#   GET  /manifest : 고객사 키 확인 -> 짧게 유효한 S3 서명 URL. 묶음 파일 자체는 S3에서 받는다.
+#   POST /signals  : 관리자가 승인한 신호(사업자번호, 품목)만 받아 bundle 버킷 signals/ 에 쓴다.
 # VPC 밖에 둔다(S3 서명만 하면 되므로 NAT 필요 없음).
 # 실제 코드는 CENTRAL 앱 레포의 api/에 두고, 그 CI가 함수 코드를 갱신한다.
 # 여기 lambda/ 폴더의 코드는 처음 만들 때 넣는 자리 채움용이다.
@@ -39,6 +40,11 @@ data "aws_iam_policy_document" "distribution_api" {
     sid       = "ListBundles"
     actions   = ["s3:ListBucket"]
     resources = [aws_s3_bucket.this["bundle"].arn]
+  }
+  statement {
+    sid       = "WriteSignalsOnly"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.this["bundle"].arn}/signals/*"]
   }
   statement {
     sid       = "ReadCustomerKeys"
