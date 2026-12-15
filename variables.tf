@@ -28,6 +28,12 @@ variable "azs" {
 }
 
 # ---------- DB ----------
+variable "enable_central_db" {
+  description = "중앙 RDS를 만들지. v1.9 그림에는 중앙 DB가 없다(Fargate + DuckDB, 결과는 S3). 데이터 담당 확인 후 기본값을 정한다"
+  type        = bool
+  default     = true
+}
+
 variable "db_instance_class" {
   type    = string
   default = "db.t4g.micro"

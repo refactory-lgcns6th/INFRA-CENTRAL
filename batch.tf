@@ -39,10 +39,10 @@ resource "aws_iam_role_policy_attachment" "collector_execution" {
 data "aws_iam_policy_document" "collector_execution_secrets" {
   statement {
     actions = ["secretsmanager:GetSecretValue"]
-    resources = [
-      aws_secretsmanager_secret.public_api_keys.arn,
-      aws_db_instance.central.master_user_secret[0].secret_arn,
-    ]
+    resources = concat(
+      [aws_secretsmanager_secret.public_api_keys.arn],
+      [for db in aws_db_instance.central : db.master_user_secret[0].secret_arn],
+    )
   }
 }
 
@@ -96,18 +96,20 @@ resource "aws_ecs_task_definition" "collector" {
     image     = "${aws_ecr_repository.collector.repository_url}:${var.collector_image_tag}"
     essential = true
     command   = ["daily"]
-    environment = [
-      { name = "DB_HOST", value = aws_db_instance.central.address },
-      { name = "DB_PORT", value = tostring(aws_db_instance.central.port) },
-      { name = "DB_NAME", value = aws_db_instance.central.db_name },
-      { name = "RAW_BUCKET", value = aws_s3_bucket.this["raw"].bucket },
-      { name = "BUNDLE_BUCKET", value = aws_s3_bucket.this["bundle"].bucket },
-      { name = "SIGNING_KEY_ID", value = aws_kms_key.bundle_signing.arn },
-    ]
-    secrets = [
-      { name = "DB_CREDENTIALS", valueFrom = aws_db_instance.central.master_user_secret[0].secret_arn },
-      { name = "PUBLIC_API_KEYS", valueFrom = aws_secretsmanager_secret.public_api_keys.arn },
-    ]
+    environment = concat(flatten([for db in aws_db_instance.central : [
+      { name = "DB_HOST", value = db.address },
+      { name = "DB_PORT", value = tostring(db.port) },
+      { name = "DB_NAME", value = db.db_name },
+      ]]),
+      [
+        { name = "RAW_BUCKET", value = aws_s3_bucket.this["raw"].bucket },
+        { name = "BUNDLE_BUCKET", value = aws_s3_bucket.this["bundle"].bucket },
+        { name = "SIGNING_KEY_ID", value = aws_kms_key.bundle_signing.arn },
+    ])
+    secrets = concat(
+      [for db in aws_db_instance.central : { name = "DB_CREDENTIALS", valueFrom = db.master_user_secret[0].secret_arn }],
+      [{ name = "PUBLIC_API_KEYS", valueFrom = aws_secretsmanager_secret.public_api_keys.arn }],
+    )
     logConfiguration = {
       logDriver = "awslogs"
       options = {

@@ -1,10 +1,11 @@
 output "db_endpoint" {
-  value = aws_db_instance.central.address
+  description = "enable_central_db = false 이면 null"
+  value       = one(aws_db_instance.central[*].address)
 }
 
 output "db_master_secret_arn" {
   description = "RDS가 만든 마스터 계정 비밀 값 위치"
-  value       = aws_db_instance.central.master_user_secret[0].secret_arn
+  value       = one([for db in aws_db_instance.central : db.master_user_secret[0].secret_arn])
 }
 
 output "raw_bucket" {
