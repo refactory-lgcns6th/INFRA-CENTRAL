@@ -42,6 +42,9 @@ jobs:
       - run: terraform validate
       - uses: terraform-linters/setup-tflint@v4
       - run: tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl" && tflint --config "$GITHUB_WORKSPACE/.tflint.hcl" --format compact
+        env:
+          # 플러그인 설치 때 GitHub API를 로그인한 상태로 불러 공용 IP 요청 한도(403)를 피한다
+          GITHUB_TOKEN: ${{ github.token }}
 
   # 계정 연결 후(변수 AWS_PLAN_ROLE_ARN 설정 시)에만 실행
   plan:
