@@ -9,10 +9,10 @@
 |---|---|---|
 | `network.tf` | VPC, 퍼블릭 서브넷(수집 배치), 프라이빗 서브넷(DB), 보안 그룹 | NAT 없음 |
 | `rds.tf` | PostgreSQL 16, db.t4g.micro, 단일 AZ | 비밀번호는 RDS가 Secrets Manager에 자동 생성 |
-| `s3.tf` | `raw`(크롤링·공공데이터 원문), `bundle`(Parquet 배포 묶음) | 퍼블릭 차단, 암호화, 직전본 30일 |
+| `s3.tf` | `raw`(크롤링·공공데이터 원문), `bundle`(Parquet 배포 묶음, `signals/` 신호) | 퍼블릭 차단, 암호화, 직전본 30일, 신호 90일 |
 | `ecr.tf` | 수집 배치 이미지 저장소 | 최근 10개만 보관 |
 | `batch.tf` | ECS Fargate 작업 + EventBridge Scheduler(매일 03:00 KST) | 같은 작업으로 `migrate`도 실행 |
-| `api.tf` | 배포 API(Lambda 함수 URL) | 고객사 키 확인 → S3 서명 URL. VPC 밖 |
+| `api.tf` | 배포 API(Lambda 함수 URL) | 고객사 키 확인 → S3 서명 URL, 신호 받기. VPC 밖 |
 | `secrets.tf` | 공공 API 키, 고객사 키 자리 | 값은 코드에 넣지 않음 |
 | `kms.tf` | 배포 묶음 서명 키 (KMS 비대칭, ECC_NIST_P256) | 배치는 서명만, 배포 API는 공개키 읽기만 |
 | `budget.tf` | 월 예산 경보(기본 $30) | |
@@ -25,6 +25,19 @@
 - **INFRA-CENTRAL (여기):** 상자를 만든다. ECR, Fargate 작업 정의, Lambda 함수, 스케줄.
 - **중앙 앱 레포:** 내용물을 넣는다. 이미지를 빌드해 ECR에 올리고 `collector_image_tag`를 갱신하거나 새 작업 정의를 등록한다. Lambda 코드를 갱신한다.
 - `lambda/distribution_api/`는 처음 만들 때 넣는 자리 채움 코드다. 실제 코드는 앱 CI가 올린다(`ignore_changes`).
+
+## 배포 API 경로
+
+모든 요청에 헤더 `x-customer-id`, `x-customer-key`가 필요하다.
+
+| 경로 | 하는 일 |
+|---|---|
+| `GET /manifest` | 변경분 받기. 5분짜리 S3 서명 URL을 돌려준다 |
+| `POST /signals` | 관리자가 승인한 신호 올리기. 본문 `{"signals": [{"business_no": "1234567890", "item": "볼트 M8"}]}` |
+
+- `POST /signals`는 `business_no`(사업자번호 10자리), `item`(품목) 외의 필드가 있으면 400으로 거부한다. 단가·수량·날짜·고객사명은 받지 않는다.
+- 받은 신호는 `bundle` 버킷 `signals/<고객사ID>/<날짜>/` 아래에 쓰고 90일 뒤 지운다. Lambda는 이 접두사에만 쓸 수 있다.
+- `lambda/distribution_api/`는 자리 채움 코드다. 실제 코드는 CENTRAL 앱 CI가 올린다.
 
 ## 배포 묶음 서명
 
