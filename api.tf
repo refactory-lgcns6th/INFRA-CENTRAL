@@ -75,6 +75,7 @@ resource "aws_lambda_function" "distribution_api" {
       BUNDLE_BUCKET        = aws_s3_bucket.this["bundle"].bucket
       CUSTOMER_KEYS_SECRET = aws_secretsmanager_secret.customer_keys.arn
       URL_TTL_SECONDS      = "300"
+      SIGNING_KEY_ID       = aws_kms_key.bundle_signing.arn
     }
   }
 
