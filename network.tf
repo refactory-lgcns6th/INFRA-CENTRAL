@@ -36,6 +36,8 @@ resource "aws_security_group" "collector" {
 }
 
 resource "aws_security_group" "db" {
+  count = var.enable_central_db ? 1 : 0
+
   name        = "${local.name}-db"
   description = "Central PostgreSQL: only from collector batch"
   vpc_id      = module.vpc.vpc_id

@@ -7,3 +7,4 @@ budget_emails = ["you@example.com"]
 # collector_image_tag        = "2026-12-10-abc1234"
 # collector_schedule_enabled = false
 # db_deletion_protection     = false   # 시연 끝나고 지울 때
+# enable_central_db          = false   # 중앙 DB를 쓰지 않기로 하면
