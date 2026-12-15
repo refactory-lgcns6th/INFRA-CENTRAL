@@ -68,11 +68,6 @@ data "aws_iam_policy_document" "collector_task" {
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = [for b in aws_s3_bucket.this : "${b.arn}/*"]
   }
-  statement {
-    sid       = "ReadSigningKey"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [aws_secretsmanager_secret.bundle_signing_key.arn]
-  }
 }
 
 resource "aws_iam_role_policy" "collector_task" {
@@ -107,7 +102,7 @@ resource "aws_ecs_task_definition" "collector" {
       { name = "DB_NAME", value = aws_db_instance.central.db_name },
       { name = "RAW_BUCKET", value = aws_s3_bucket.this["raw"].bucket },
       { name = "BUNDLE_BUCKET", value = aws_s3_bucket.this["bundle"].bucket },
-      { name = "SIGNING_KEY_SECRET_ARN", value = aws_secretsmanager_secret.bundle_signing_key.arn },
+      { name = "SIGNING_KEY_ID", value = aws_kms_key.bundle_signing.arn },
     ]
     secrets = [
       { name = "DB_CREDENTIALS", valueFrom = aws_db_instance.central.master_user_secret[0].secret_arn },

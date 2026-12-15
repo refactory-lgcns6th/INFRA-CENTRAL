@@ -13,7 +13,8 @@
 | `ecr.tf` | 수집 배치 이미지 저장소 | 최근 10개만 보관 |
 | `batch.tf` | ECS Fargate 작업 + EventBridge Scheduler(매일 03:00 KST) | 같은 작업으로 `migrate`도 실행 |
 | `api.tf` | 배포 API(Lambda 함수 URL) | 고객사 키 확인 → S3 서명 URL. VPC 밖 |
-| `secrets.tf` | 공공 API 키, 고객사 키, 묶음 서명 키 자리 | 값은 코드에 넣지 않음 |
+| `secrets.tf` | 공공 API 키, 고객사 키 자리 | 값은 코드에 넣지 않음 |
+| `kms.tf` | 배포 묶음 서명 키 (KMS 비대칭, ECC_NIST_P256) | 배치는 서명만, 배포 API는 공개키 읽기만 |
 | `budget.tf` | 월 예산 경보(기본 $30) | |
 | `bootstrap/` | state 버킷, GitHub OIDC, plan·apply 역할 | 계정마다 맨 처음 한 번 |
 
@@ -24,6 +25,31 @@
 - **INFRA-CENTRAL (여기):** 상자를 만든다. ECR, Fargate 작업 정의, Lambda 함수, 스케줄.
 - **중앙 앱 레포:** 내용물을 넣는다. 이미지를 빌드해 ECR에 올리고 `collector_image_tag`를 갱신하거나 새 작업 정의를 등록한다. Lambda 코드를 갱신한다.
 - `lambda/distribution_api/`는 처음 만들 때 넣는 자리 채움 코드다. 실제 코드는 앱 CI가 올린다(`ignore_changes`).
+
+## 배포 묶음 서명
+
+- 서명 키는 KMS 비대칭 키(`ECC_NIST_P256`, 알고리즘 `ECDSA_SHA_256`)다. 비밀 키는 KMS 밖으로 나오지 않는다.
+- 수집 배치 작업 역할은 `kms:Sign`만 할 수 있다. 배포 API Lambda는 `kms:GetPublicKey`만 할 수 있다. 계정 관리자는 키를 관리만 하고 서명은 못 한다.
+- 배치 컨테이너는 환경 변수 `SIGNING_KEY_ID`(키 ARN)로 키를 찾는다.
+- 공개키 받기 (고객사 동기화 작업에 넣어 둔다):
+  ```
+  aws kms get-public-key --key-id alias/venfit-central-bundle-signing \
+    --query PublicKey --output text | base64 -d > bundle-signing.der
+  openssl ec -pubin -inform DER -in bundle-signing.der -out bundle-signing.pem
+  ```
+
+### manifest 형식 (데이터 담당 민경완 님과 맞출 것)
+
+`manifest.json`은 묶음 하나를 설명한다. 필드는 아래로 정했고, 세부 이름과 형식은 데이터 담당과 확정한다.
+
+| 필드 | 뜻 |
+|---|---|
+| `version` | 묶음 버전 (늘어나는 번호) |
+| `created_at` | 생성 시각 (ISO 8601, UTC) |
+| `files` | 파일 목록. 각 항목은 S3 키와 `sha256` |
+| `deleted_count` | 이번 변경분에서 지운 건수 |
+| `key_id` | 서명한 KMS 키 ARN |
+| `signature` | 위 필드를 정해진 순서로 직렬화한 값에 대한 ECDSA_SHA_256 서명 (base64) |
 
 ## 처음 시작하는 순서 (계정 만든 뒤)
 

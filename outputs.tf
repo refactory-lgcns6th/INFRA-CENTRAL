@@ -40,3 +40,12 @@ output "distribution_api_url" {
   description = "고객사 미러링 작업이 부를 주소"
   value       = aws_lambda_function_url.distribution_api.function_url
 }
+
+output "bundle_signing_key_arn" {
+  description = "묶음 서명 KMS 키. 공개키는 aws kms get-public-key 로 받는다"
+  value       = aws_kms_key.bundle_signing.arn
+}
+
+output "bundle_signing_key_alias" {
+  value = aws_kms_alias.bundle_signing.name
+}
