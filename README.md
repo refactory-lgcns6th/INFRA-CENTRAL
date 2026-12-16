@@ -132,7 +132,7 @@ aws secretsmanager put-secret-value --secret-id venfit-central/customer-keys \
 ## GitHub 설정 (현재)
 
 - Environment `central`: main 브랜치에서만 배포 가능. apply 역할은 이 Environment에서만 쓸 수 있다(OIDC 조건).
-- **main에는 자동 검사 `check (.)`, `check (bootstrap)`이 필수로 걸려 있다**(2026-12-16). 통과하지 않은 PR은 병합할 수 없다. 공개 레포라 무료 요금제에서도 걸 수 있다. 리뷰 승인 필수와 Environment 승인자 지정은 아직 걸지 않았다. apply는 지금처럼 main에서 수동 실행으로만 한다.
+- **main에는 자동 검사 `check (.)`, `check (bootstrap)`, `security`(보안 설정 검사)가 필수로 걸려 있다**(2026-12-16). 통과하지 않은 PR은 병합할 수 없다. 공개 레포라 무료 요금제에서도 걸 수 있다. 리뷰 승인 필수와 Environment 승인자 지정은 아직 걸지 않았다. apply는 지금처럼 main에서 수동 실행으로만 한다.
 
 ## 계정 연결 전에도 되는 것
 
