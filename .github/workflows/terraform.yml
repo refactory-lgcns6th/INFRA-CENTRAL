@@ -46,6 +46,26 @@ jobs:
           # 플러그인 설치 때 GitHub API를 로그인한 상태로 불러 공용 IP 요청 한도(403)를 피한다
           GITHUB_TOKEN: ${{ github.token }}
 
+  # 보안 설정 검사(Trivy, 설정 파일만 본다). AWS 접속 없음.
+  # 받아 들이기로 한 항목은 .trivyignore에 이유와 함께 적는다.
+  security:
+    runs-on: ubuntu-latest
+    env:
+      TRIVY_VERSION: "0.77.0"
+      TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+    steps:
+      - uses: actions/checkout@v4
+      - name: install trivy
+        run: |
+          f="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSLo "$f" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$f"
+          echo "${TRIVY_SHA256}  $f" | sha256sum -c -
+          tar -xzf "$f" trivy && sudo mv trivy /usr/local/bin/ && trivy --version
+      - name: trivy config
+        run: >
+          trivy config --severity HIGH,CRITICAL --exit-code 1
+          --ignorefile .trivyignore --format table .
+
   # 계정 연결 후(변수 AWS_PLAN_ROLE_ARN 설정 시)에만 실행
   plan:
     needs: check
