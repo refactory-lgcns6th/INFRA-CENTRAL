@@ -1,6 +1,6 @@
 # raw    : 크롤링·공공데이터 원문 (업체 x URL 최신본 + 직전본 30일)
 # bundle : 고객사에 내려줄 Parquet 배포 묶음 (스냅샷 + 변경분 + 서명)
-#          signals/ 에는 고객사가 올린 승인 신호(사업자번호, 품목)를 둔다. 90일 뒤 삭제
+#          signals/<고객사ID>/ 에는 고객사가 올린 승인 신호(다섯 필드)를 둔다. 90일 뒤 삭제
 locals {
   buckets = {
     raw    = "${local.name}-raw-${local.account_id}"
