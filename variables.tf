@@ -56,6 +56,17 @@ variable "db_deletion_protection" {
 }
 
 # ---------- 수집 배치 ----------
+variable "signal_min_customers" {
+  description = "신호를 승격할 때 필요한 서로 다른 고객사 수(아키텍처 v2.2 기본 3). 배치 환경 변수 SIGNAL_MIN_CUSTOMERS로 넘긴다"
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.signal_min_customers >= 2
+    error_message = "한 고객사의 신호만으로 승격되지 않게 2 이상으로 둔다."
+  }
+}
+
 variable "collector_image_tag" {
   description = "CENTRAL 앱 CI가 ECR에 올린 이미지 태그"
   type        = string

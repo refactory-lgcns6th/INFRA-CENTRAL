@@ -9,7 +9,7 @@
 |---|---|---|
 | `network.tf` | VPC, 퍼블릭 서브넷(수집 배치), 프라이빗 서브넷(DB), 보안 그룹 | NAT 없음 |
 | `rds.tf` | PostgreSQL 16, db.t4g.micro, 단일 AZ | `enable_central_db`(기본 true)로 끌 수 있음. 비밀번호는 RDS가 Secrets Manager에 자동 생성 |
-| `s3.tf` | `raw`(크롤링·공공데이터 원문), `bundle`(Parquet 배포 묶음, `signals/` 신호) | 퍼블릭 차단, 암호화, 직전본 30일, 신호 90일 |
+| `s3.tf` | `raw`(크롤링·공공데이터 원문), `bundle`(Parquet 배포 묶음, `signals/<고객사ID>/` 신호) | 퍼블릭 차단, 암호화, 직전본 30일, 신호 90일 |
 | `ecr.tf` | 수집 배치 이미지 저장소 | 최근 10개만 보관 |
 | `batch.tf` | ECS Fargate 작업 + EventBridge Scheduler(매일 03:00 KST) | 같은 작업으로 `migrate`도 실행 |
 | `api.tf` | 배포 API(Lambda 함수 URL) | 고객사 키 확인 → S3 서명 URL, 신호 받기. VPC 밖 |
@@ -33,10 +33,51 @@
 | 경로 | 하는 일 |
 |---|---|
 | `GET /manifest` | 변경분 받기. 5분짜리 S3 서명 URL을 돌려준다 |
-| `POST /signals` | 관리자가 승인한 신호 올리기. 본문 `{"signals": [{"business_no": "1234567890", "item": "볼트 M8"}]}` |
+| `POST /signals` | 관리자가 승인한 신호 올리기 (아래 형식) |
 
-- `POST /signals`는 `business_no`(사업자번호 10자리), `item`(품목) 외의 필드가 있으면 400으로 거부한다. 단가·수량·날짜·고객사명은 받지 않는다.
-- 받은 신호는 `bundle` 버킷 `signals/<고객사ID>/<날짜>/` 아래에 쓰고 90일 뒤 지운다. Lambda는 이 접두사에만 쓸 수 있다.
+신호 형식 (아키텍처 v2.2). 신호 하나는 정확히 다섯 필드다.
+
+```json
+{"signals": [{
+  "business_no": "1234567890",
+  "item_concept": "육각 볼트",
+  "spec": {"axis": "나사 지름", "value": "M8"},
+  "evidence": "goods_received",
+  "base_month": "2026-12"
+}]}
+```
+
+| 필드 | 뜻 | 검사 |
+|---|---|---|
+| `business_no` | 공급사 사업자번호 | 숫자 10자리(`-`는 지움) |
+| `item_concept` | 표준 품목 개념(용어집 기준) | 1~100자 |
+| `spec` | 표준 규격 축 + 값 | `axis`, `value` 각 1~100자 |
+| `evidence` | 근거 유형 | `goods_received`(입고 완료)만 |
+| `base_month` | 기준 월 | `YYYY-MM`, 이번 달까지 |
+
+- **금지 필드가 하나라도 있으면 요청 전체를 400으로 거부한다**: `customer_name`, `customer_id`, `internal_item_name`, `item_code`, `quantity`, `unit_price`, `due_date`, `transaction_date`, `po_number`(중첩된 곳까지 본다). 다섯 필드 밖의 값도 거부한다.
+- **멱등 수신**: 신호마다 내용 해시(`signal_hash`)를 붙이고, 요청 전체 해시를 객체 이름으로 쓴다(`signals/<고객사ID>/<해시>.json`). 같은 내용을 다시 보내면 같은 객체를 덮어쓸 뿐이다. 응답 `{"accepted": n, "id": "<해시>"}`.
+- 받은 신호는 90일 뒤 지운다. Lambda(VPC 밖)는 `signals/` 접두사에만 쓸 수 있다.
+- **승격**: 수집 배치가 `signals/`를 읽어 (공급사, 품목, 규격)마다 **서로 다른 고객사 수가 `SIGNAL_MIN_CUSTOMERS`(변수 `signal_min_customers`, 기본 3) 이상일 때만** 승격한다. 같은 고객사의 중복은 (고객사, `signal_hash`)로 없앤다.
+- **동의 철회**: 그 고객사의 신호를 빼고 다시 판정한다. `customer_keys`에서 고객사를 지우고(더 못 올림), `signals/<고객사ID>/`를 지운 뒤 배치를 돌리면 남은 고객사만으로 다시 센다.
+- 테이블과 승격 로직은 CENTRAL 앱 레포가 맡는다. 이 레포는 S3 접두사, 권한, 환경 변수만 만든다.
+
+#### 시험용 모의 고객사 키 (3곳 이상)
+
+승격 기준(3곳)을 시험하려면 모의 고객사 키를 3개 이상 넣는다. 키 원문은 커밋하지 않고, 비밀 값에는 SHA-256 해시만 넣는다.
+
+```
+# 키 원문은 각자 만들어 안전한 곳에 둔다
+for c in mock-a mock-b mock-c; do printf '%s ' "$c"; openssl rand -hex 24; done
+# 해시만 비밀 값에 넣는다 ({"고객사ID": "sha256(키)"} 형태)
+printf '%s' '<mock-a 키>' | sha256sum
+aws secretsmanager put-secret-value --secret-id venfit-central/customer-keys \
+  --secret-string '{"mock-a":"<해시>","mock-b":"<해시>","mock-c":"<해시>"}'
+```
+
+- 이 명령은 사람이 실행한다(AWS를 바꾸는 명령).
+- 사내 설치형 쪽은 고객사마다 키 원문을 그 계정의 `central` 비밀 값에 넣는다.
+
 - `lambda/distribution_api/`는 자리 채움 코드다. 실제 코드는 CENTRAL 앱 CI가 올린다.
 
 ## 배포 묶음 서명

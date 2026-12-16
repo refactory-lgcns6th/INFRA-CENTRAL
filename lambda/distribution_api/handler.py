@@ -4,8 +4,17 @@
 고객사 키는 Secrets Manager에 {고객사ID: sha256(키)} 형태로 둔다.
 
 GET  /manifest  변경분 받기. 응답 {"manifest_url": "<5분짜리 S3 서명 URL>", "expires_in": 300}
-POST /signals   승인 신호 올리기. 본문 {"signals": [{"business_no": "1234567890", "item": "볼트 M8"}]}
-                허용 필드(business_no, item) 밖의 값은 거부한다. 단가·수량·날짜·고객사명은 받지 않는다.
+POST /signals   관리자가 승인한 신호 올리기 (아키텍처 v2.2). 신호 하나는 정확히 다섯 필드다.
+                {"signals": [{
+                    "business_no": "1234567890",                       사업자번호 10자리
+                    "item_concept": "육각 볼트",                        표준 품목 개념(용어집 기준)
+                    "spec": {"axis": "나사 지름", "value": "M8"},       표준 규격 축 + 값
+                    "evidence": "goods_received",                      근거 유형: 입고 완료만
+                    "base_month": "2026-12"                            기준 월
+                }]}
+                고객사명·고객사 ID·사내 품목명·품목 코드·수량·단가·납기·거래일·발주 번호가
+                하나라도 있으면 요청 전체를 거부한다. 다섯 필드 밖의 값도 거부한다.
+                같은 내용을 다시 보내도 같은 객체 하나만 남는다(내용 해시로 멱등 수신).
 """
 import base64
 import datetime
@@ -14,7 +23,6 @@ import hmac
 import json
 import os
 import re
-import uuid
 
 import boto3
 
@@ -22,12 +30,21 @@ s3 = boto3.client("s3")
 sm = boto3.client("secretsmanager")
 BUCKET = os.environ["BUNDLE_BUCKET"]
 TTL = int(os.environ.get("URL_TTL_SECONDS", "300"))
+SIGNALS_PREFIX = os.environ.get("SIGNALS_PREFIX", "signals/")
 
-SIGNAL_FIELDS = {"business_no", "item"}
+SIGNAL_FIELDS = {"business_no", "item_concept", "spec", "evidence", "base_month"}
+SPEC_FIELDS = {"axis", "value"}
+EVIDENCE_TYPES = {"goods_received"}  # 입고 완료
+# 하나라도 있으면 요청 전체를 거부한다(고객사 거래 정보는 중앙으로 올리지 않는다)
+FORBIDDEN_FIELDS = {
+    "customer_name", "customer_id", "internal_item_name", "item_code", "quantity",
+    "unit_price", "due_date", "transaction_date", "po_number",
+}
 MAX_SIGNALS = 500
 MAX_BODY_BYTES = 256 * 1024
 BUSINESS_NO = re.compile(r"^\d{10}$")
-MAX_ITEM_LEN = 100
+BASE_MONTH = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
+MAX_TEXT_LEN = 100
 
 _keys = None
 
@@ -58,8 +75,28 @@ def _get_manifest():
     return _resp(200, {"manifest_url": url, "expires_in": TTL})
 
 
-def _validate_signals(payload):
-    """허용 필드만 남았는지 확인한다. 문제가 있으면 (None, 이유)를 돌려준다."""
+def _forbidden_keys(value):
+    """중첩된 곳까지 금지 필드 이름을 찾는다."""
+    found = set()
+    if isinstance(value, dict):
+        found |= FORBIDDEN_FIELDS & set(value)
+        for v in value.values():
+            found |= _forbidden_keys(v)
+    elif isinstance(value, list):
+        for v in value:
+            found |= _forbidden_keys(v)
+    return found
+
+
+def _text(value):
+    return isinstance(value, str) and 1 <= len(value.strip()) <= MAX_TEXT_LEN
+
+
+def _validate_signals(payload, now):
+    """다섯 필드만 남았는지 확인한다. 문제가 있으면 (None, 이유)를 돌려준다."""
+    forbidden = _forbidden_keys(payload)
+    if forbidden:
+        return None, f"금지 필드가 있어 전체를 거부한다: {', '.join(sorted(forbidden))}"
     if not isinstance(payload, dict) or set(payload) != {"signals"}:
         return None, "본문은 signals 하나만 담아야 한다"
     signals = payload["signals"]
@@ -68,14 +105,32 @@ def _validate_signals(payload):
     clean = []
     for i, s in enumerate(signals):
         if not isinstance(s, dict) or set(s) != SIGNAL_FIELDS:
-            return None, f"signals[{i}]: 허용 필드는 business_no, item 뿐이다"
-        bno, item = s["business_no"], s["item"]
+            return None, f"signals[{i}]: 필드는 {', '.join(sorted(SIGNAL_FIELDS))} 다섯 개만 쓴다"
+        bno = s["business_no"]
         if not isinstance(bno, str) or not BUSINESS_NO.match(bno.replace("-", "")):
             return None, f"signals[{i}].business_no: 사업자번호 10자리여야 한다"
-        if not isinstance(item, str) or not 1 <= len(item.strip()) <= MAX_ITEM_LEN:
-            return None, f"signals[{i}].item: 1~{MAX_ITEM_LEN}자 문자열이어야 한다"
-        clean.append({"business_no": bno.replace("-", ""), "item": item.strip()})
+        if not _text(s["item_concept"]):
+            return None, f"signals[{i}].item_concept: 1~{MAX_TEXT_LEN}자 문자열이어야 한다"
+        spec = s["spec"]
+        if not isinstance(spec, dict) or set(spec) != SPEC_FIELDS or not all(_text(spec[k]) for k in SPEC_FIELDS):
+            return None, f"signals[{i}].spec: axis, value 두 문자열이어야 한다"
+        if s["evidence"] not in EVIDENCE_TYPES:
+            return None, f"signals[{i}].evidence: {', '.join(sorted(EVIDENCE_TYPES))}(입고 완료)만 받는다"
+        month = s["base_month"]
+        if not isinstance(month, str) or not BASE_MONTH.match(month) or month > f"{now:%Y-%m}":
+            return None, f"signals[{i}].base_month: YYYY-MM 형식, 이번 달 이전이어야 한다"
+        clean.append({
+            "business_no": bno.replace("-", ""),
+            "item_concept": s["item_concept"].strip(),
+            "spec": {"axis": spec["axis"].strip(), "value": spec["value"].strip()},
+            "evidence": s["evidence"],
+            "base_month": month,
+        })
     return clean, None
+
+
+def _signal_hash(signal):
+    return hashlib.sha256(json.dumps(signal, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def _post_signals(event, cid):
@@ -89,16 +144,20 @@ def _post_signals(event, cid):
     except ValueError:
         return _resp(400, {"error": "invalid json"})
 
-    signals, reason = _validate_signals(payload)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    signals, reason = _validate_signals(payload, now)
     if signals is None:
         return _resp(400, {"error": "rejected", "reason": reason})
 
-    now = datetime.datetime.now(datetime.timezone.utc)
-    key = f"signals/{cid}/{now:%Y-%m-%d}/{uuid.uuid4()}.json"
-    record = {"received_at": now.isoformat(), "signals": signals}
+    # 신호마다 내용 해시를 붙이고, 요청 전체의 해시를 객체 이름으로 쓴다.
+    # 같은 내용을 다시 보내면 같은 객체를 덮어쓸 뿐이고, 배치는 (고객사, 신호 해시)로 중복을 없앤다.
+    items = sorted(({"signal_hash": _signal_hash(x), **x} for x in signals), key=lambda x: x["signal_hash"])
+    batch_hash = hashlib.sha256("".join(x["signal_hash"] for x in items).encode()).hexdigest()
+    key = f"{SIGNALS_PREFIX}{cid}/{batch_hash}.json"
+    record = {"received_at": now.isoformat(), "signals": items}  # 고객사는 객체 경로(고객사ID/)로만 구분
     s3.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(record, ensure_ascii=False).encode("utf-8"),
                   ContentType="application/json")
-    return _resp(202, {"accepted": len(signals)})
+    return _resp(202, {"accepted": len(items), "id": batch_hash})
 
 
 def handler(event, _context):
