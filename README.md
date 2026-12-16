@@ -136,7 +136,7 @@ aws secretsmanager put-secret-value --secret-id venfit-central/customer-keys \
 
 ## 계정 연결 전에도 되는 것
 
-PR마다 `terraform fmt`, `validate`, `tflint`가 돈다(AWS 접속 없음). plan·apply 작업은 위 변수가 비어 있으면 건너뛴다.
+PR마다 `terraform fmt`, `validate`, `tflint`와 보안 설정 검사(Trivy 0.77.0, `security` 작업, HIGH·CRITICAL)가 돈다(AWS 접속 없음). 받아 들이기로 한 보안 항목은 `.trivyignore`에 이유와 함께 적는다. plan·apply 작업은 위 변수가 비어 있으면 건너뛴다.
 
 ```
 terraform init -backend=false
