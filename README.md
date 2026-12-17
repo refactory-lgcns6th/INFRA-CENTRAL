@@ -1,7 +1,7 @@
-# INFRA-CENTRAL
+# venfit-infra-central
 
 벤핏 **중앙 서버** 인프라(Terraform). 벤핏이 직접 운영하는 계정(지금은 팀원 개인 AWS 계정, 서울 리전)에만 배포한다.
-고객사에 설치하는 사내 벤핏 인프라는 [INFRA-CUSTOMER](https://github.com/refactory-lgcns6th/INFRA-CUSTOMER) 레포에 있다.
+고객사에 설치하는 사내 벤핏 인프라는 [venfit-infra-customer](https://github.com/refactory-lgcns6th/venfit-infra-customer) 레포에 있다.
 
 ## 만드는 것
 
@@ -22,7 +22,7 @@
 
 ## 앱 레포와 나누는 일
 
-- **INFRA-CENTRAL (여기):** 상자를 만든다. ECR, Fargate 작업 정의, Lambda 함수, 스케줄.
+- **venfit-infra-central (여기):** 상자를 만든다. ECR, Fargate 작업 정의, Lambda 함수, 스케줄.
 - **중앙 앱 레포:** 내용물을 넣는다. 이미지를 빌드해 ECR에 올리고 `collector_image_tag`를 갱신하거나 새 작업 정의를 등록한다. Lambda 코드를 갱신한다.
 - `lambda/distribution_api/`는 처음 만들 때 넣는 자리 채움 코드다. 실제 코드는 앱 CI가 올린다(`ignore_changes`).
 
@@ -107,7 +107,7 @@ aws secretsmanager put-secret-value --secret-id venfit-central/customer-keys \
 
 ## 처음 시작하는 순서 (계정 만든 뒤)
 
-사전 점검(12/22, INFRA-CUSTOMER와 같은 개인 계정, 같은 날 지움)은 [docs/precheck.md](docs/precheck.md)의 `make precheck-*` 명령으로 한다(`envs/precheck.tfvars.example`, `scripts/precheck/`). 아래는 운영 계정 순서다.
+사전 점검(12/22, venfit-infra-customer와 같은 개인 계정, 같은 날 지움)은 [docs/precheck.md](docs/precheck.md)의 `make precheck-*` 명령으로 한다(`envs/precheck.tfvars.example`, `scripts/precheck/`). 아래는 운영 계정 순서다.
 
 
 1. 루트 계정에 MFA를 걸고, 루트 액세스 키는 만들지 않는다.

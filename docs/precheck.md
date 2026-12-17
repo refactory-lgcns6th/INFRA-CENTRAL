@@ -1,15 +1,15 @@
 # 중앙 사전 점검 (12/22 화, 팀원 개인 계정)
 
-INFRA-CUSTOMER 사전 점검과 **같은 계정**에서 한다. 하루 순서는 아래와 같다(고객사 쪽 자세한 내용은 INFRA-CUSTOMER `docs/precheck.md`).
+venfit-infra-customer 사전 점검과 **같은 계정**에서 한다. 하루 순서는 아래와 같다(고객사 쪽 자세한 내용은 venfit-infra-customer `docs/precheck.md`).
 
 | 시각 | 어디서 | 명령 | 하는 일 |
 |---|---|---|---|
-| 09:00 | INFRA-CUSTOMER | `make precheck-preflight` → `bootstrap` → `apply` → `verify` | 고객사 만들기·확인 |
-| 13:00 | INFRA-CENTRAL | `make precheck-preflight` | 도구, VPC 한도(고객사 2개 + 중앙 1개), Fargate·Lambda 한도(조회만) |
-| 13:10 | INFRA-CENTRAL | `make precheck-bootstrap` | **사전 점검 추적·Access Analyzer 역할 먼저**(`create_precheck_trail=true`), 그다음 state 버킷(`create_github_roles=false`), `backend.precheck.hcl` |
-| 13:20 | INFRA-CENTRAL | `make precheck-apply` | apply → 다시 plan(변경 0). 15분 안팎(RDS가 가장 오래 걸린다) |
-| 14:00 | INFRA-CENTRAL | `make precheck-verify` | 아래 확인 표. 끝나면 `precheck-results/precheck/link.env`가 생긴다 |
-| 15:00 | INFRA-CUSTOMER | `make precheck-link` | 둘을 함께 띄운 채 고객사 파드 → 중앙 배포 API 연결 시험(`link.env`를 입력으로) |
+| 09:00 | venfit-infra-customer | `make precheck-preflight` → `bootstrap` → `apply` → `verify` | 고객사 만들기·확인 |
+| 13:00 | venfit-infra-central | `make precheck-preflight` | 도구, VPC 한도(고객사 2개 + 중앙 1개), Fargate·Lambda 한도(조회만) |
+| 13:10 | venfit-infra-central | `make precheck-bootstrap` | **사전 점검 추적·Access Analyzer 역할 먼저**(`create_precheck_trail=true`), 그다음 state 버킷(`create_github_roles=false`), `backend.precheck.hcl` |
+| 13:20 | venfit-infra-central | `make precheck-apply` | apply → 다시 plan(변경 0). 15분 안팎(RDS가 가장 오래 걸린다) |
+| 14:00 | venfit-infra-central | `make precheck-verify` | 아래 확인 표. 끝나면 `precheck-results/precheck/link.env`가 생긴다 |
+| 15:00 | venfit-infra-customer | `make precheck-link` | 둘을 함께 띄운 채 고객사 파드 → 중앙 배포 API 연결 시험(`link.env`를 입력으로) |
 | 16:00 | 두 레포 | `make precheck-permissions` | 실제 쓴 권한 뽑기. 각 레포 bootstrap이 만든 추적·역할을 쓴다(입력 값 없음) |
 | 17:00 | 두 레포 | `make precheck-destroy` → `make precheck-leftovers` | 둘 다 지우고 남은 자원 찾기. leftovers가 사전 점검 추적·역할도 지운다 |
 

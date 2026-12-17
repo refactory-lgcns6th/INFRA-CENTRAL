@@ -24,7 +24,7 @@ provider "aws" {
       Project   = var.project
       Owner     = "venfit-central"
       ManagedBy = "terraform"
-      Repo      = "refactory-lgcns6th/INFRA-CENTRAL"
+      Repo      = "refactory-lgcns6th/venfit-infra-central"
     }
   }
 }

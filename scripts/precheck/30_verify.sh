@@ -12,7 +12,7 @@
 #
 # 시험용 고객사 키를 만들어 비밀 값 customer-keys에 더한다(키 해시만, 기존 고객사 키는 그대로). 키와 주소·공개 키는
 # precheck-results/<환경>/link.env, bundle-signing.pem 에 남긴다(커밋하지 않음).
-# INFRA-CUSTOMER scripts/precheck/50_link.sh(연결 시험)가 이 값을 입력으로 받는다.
+# venfit-infra-customer scripts/precheck/50_link.sh(연결 시험)가 이 값을 입력으로 받는다.
 #
 # 사용: AWS_PROFILE=<프로필> scripts/precheck/30_verify.sh [--env precheck|prod] [--dry-run] [--yes]
 # shellcheck source=scripts/precheck/lib.sh
@@ -95,7 +95,7 @@ d[sys.argv[1]]=sys.argv[2]; print(json.dumps(d))' "$CUSTOMER_ID" "$CHASH")
   unset cur merged
   umask 077
   cat > "${RESULTS_DIR}/link.env" <<EOF
-# 30_verify.sh가 만든 시험용 연결 값. 커밋하지 않는다. INFRA-CUSTOMER 50_link.sh 입력.
+# 30_verify.sh가 만든 시험용 연결 값. 커밋하지 않는다. venfit-infra-customer 50_link.sh 입력.
 CENTRAL_API_URL=${API}
 CENTRAL_CUSTOMER_ID=${CUSTOMER_ID}
 CENTRAL_CUSTOMER_KEY=${CKEY}
@@ -151,7 +151,7 @@ PYEOF
   badv=$(openssl dgst -sha256 -verify "$PEM" -signature "${W}/sig.der" "${W}/payload-bad.bin" 2>&1)
   if [[ "$okv" == *"Verified OK"* ]] && [[ "$badv" != *"Verified OK"* ]]; then result "서명 검증(공개 키)" PASS "원본 OK, 바꾼 payload 실패"
   else result "서명 검증(공개 키)" FAIL "원본: ${okv} / 바꾼 것: ${badv}"; fi
-  log "연결 시험 입력: ${RESULTS_DIR}/link.env (INFRA-CUSTOMER 50_link.sh)"
+  log "연결 시험 입력: ${RESULTS_DIR}/link.env (venfit-infra-customer 50_link.sh)"
 fi
 
 # ---------- 7. 운영 ----------

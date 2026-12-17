@@ -28,7 +28,7 @@ variable "aws_profile" {
 variable "github_repo" {
   description = "이 계정에 배포할 수 있는 유일한 레포"
   type        = string
-  default     = "refactory-lgcns6th/INFRA-CENTRAL"
+  default     = "refactory-lgcns6th/venfit-infra-central"
 }
 
 variable "github_environment" {
