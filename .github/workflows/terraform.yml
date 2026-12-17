@@ -48,6 +48,21 @@ jobs:
 
   # 보안 설정 검사(Trivy, 설정 파일만 본다). AWS 접속 없음.
   # 받아 들이기로 한 항목은 .trivyignore에 이유와 함께 적는다.
+  # 사전 점검 스크립트 검사: shellcheck, 모든 스크립트 --dry-run, 작업 정의 변환 시험. AWS 접속 없음.
+  precheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck --version && shellcheck -x -P scripts/precheck scripts/precheck/*.sh && shellcheck -s sh precheck/task/*.sh
+      - name: dry-run
+        run: make precheck-dry-run ENV=precheck && make precheck-dry-run ENV=prod
+      - name: task_def.py
+        run: |
+          echo '{"taskDefinition":{"taskRoleArn":"t","executionRoleArn":"e","networkMode":"awsvpc","cpu":"1024","memory":"2048","containerDefinitions":[{"environment":[],"secrets":[{"name":"DB_CREDENTIALS","valueFrom":"a"},{"name":"PUBLIC_API_KEYS","valueFrom":"b"}],"logConfiguration":{"logDriver":"awslogs","options":{"awslogs-group":"g","awslogs-region":"r","awslogs-stream-prefix":"c"}}}]}}' \
+            | python3 scripts/precheck/task_def.py f db sign precheck/task/db-check.sh precheck/task/sign-manifest.sh \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); c=d["containerDefinitions"]; assert [x["name"] for x in c]==["db-check","sign"]; assert [s["name"] for s in c[0]["secrets"]]==["DB_CREDENTIALS"]; print("ok")'
+
   security:
     runs-on: ubuntu-latest
     env:

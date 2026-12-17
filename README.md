@@ -107,6 +107,9 @@ aws secretsmanager put-secret-value --secret-id venfit-central/customer-keys \
 
 ## 처음 시작하는 순서 (계정 만든 뒤)
 
+사전 점검(12/22, INFRA-CUSTOMER와 같은 개인 계정, 같은 날 지움)은 [docs/precheck.md](docs/precheck.md)의 `make precheck-*` 명령으로 한다(`envs/precheck.tfvars.example`, `scripts/precheck/`). 아래는 운영 계정 순서다.
+
+
 1. 루트 계정에 MFA를 걸고, 루트 액세스 키는 만들지 않는다.
 2. 콘솔에서 Terraform용 IAM 사용자를 만들고 노트북에 프로필 `venfit-central`로 등록한다.
 3. bootstrap (로컬 state):
