@@ -4,6 +4,9 @@
 # - state 잠금은 S3 잠금 파일(use_lockfile)이라 DynamoDB 잠금 테이블은 만들지 않는다.
 # - bootstrap state는 로컬 파일이다. 계정이 섞이지 않게 환경마다 작업 공간(workspace)을 나눈다
 #   (bootstrap/terraform.tfstate.d/<환경>/, 커밋하지 않음).
+# - 사전 점검은 권한 목록(80_permissions.sh)용 CloudTrail 추적(S3)과 Access Analyzer 정책 생성 역할을
+#   **맨 먼저** 만든다(create_precheck_trail=true). 그 뒤의 state 버킷·본체 apply 작업이 모두 기록된다.
+#   99_leftovers.sh가 지운다. 추적을 만든 시각이 apply-times.md 첫 줄(80의 시작 시각)이 된다.
 # - 사전 점검은 GitHub 역할을 만들지 않는다(create_github_roles=false). 운영 계정은 기본값(true).
 #
 # 사용: AWS_PROFILE=<프로필> scripts/precheck/10_bootstrap.sh [--env precheck|prod] [--dry-run] [--yes]
@@ -14,13 +17,27 @@ confirm_account
 
 BOOT="${REPO_ROOT}/bootstrap"
 extra=()
-if [ "$ENV_NAME" = "precheck" ]; then extra+=(-var create_github_roles=false); fi
+if [ "$ENV_NAME" = "precheck" ]; then extra+=(-var create_github_roles=false -var create_precheck_trail=true); fi
 
 log "bootstrap init (작업 공간 ${ENV_NAME})"
 run terraform -chdir="$BOOT" init -input=false
 run terraform -chdir="$BOOT" workspace select -or-create "$ENV_NAME"
 
 start=$(date +%s)
+if [ "$ENV_NAME" = "precheck" ]; then
+  log "1) 사전 점검 추적·Access Analyzer 역할 먼저(이후 작업이 모두 기록되게)"
+  run terraform -chdir="$BOOT" plan -input=false -var "aws_profile=${AWS_PROFILE:-}" "${extra[@]}" \
+    -target=aws_cloudtrail.precheck -target=aws_iam_role_policy.access_analyzer -out=trail.tfplan
+  confirm "위 plan으로 사전 점검 추적(S3)과 Access Analyzer 역할을 만든다."
+  run terraform -chdir="$BOOT" apply -input=false trail.tfplan
+  run rm -f "${BOOT}/trail.tfplan"
+  if [ "$DRY_RUN" -eq 0 ]; then
+    T="${RESULTS_DIR}/apply-times.md"
+    [ -f "$T" ] || printf '| 단계 | 시각 | 걸린 시간(초) |\n|---|---|---|\n' > "$T"
+    echo "| 사전 점검 추적 시작 | $(date '+%Y-%m-%d %H:%M:%S') | $(( $(date +%s) - start )) |" >> "$T"
+  fi
+  log "2) 나머지 bootstrap(state 버킷)"
+fi
 run terraform -chdir="$BOOT" plan -input=false -var "aws_profile=${AWS_PROFILE:-}" "${extra[@]}" -out=bootstrap.tfplan
 confirm "위 plan으로 state 버킷을 만든다."
 run terraform -chdir="$BOOT" apply -input=false bootstrap.tfplan

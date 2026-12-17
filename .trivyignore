@@ -9,3 +9,7 @@ AWS-0132
 # 수집 배치(Fargate)의 바깥 방향 전체 허용: 공공 API·업체 홈페이지·AWS API를 불러야 한다.
 # NAT가 없는 퍼블릭 서브넷 구성이라 들어오는 방향은 열지 않는다.
 AWS-0104
+
+# 사전 점검 전용 CloudTrail 추적(bootstrap, create_precheck_trail)도 고객 관리형 KMS 키를 쓰지 않는다.
+# 하루만 쓰고 99_leftovers.sh가 지운다. 로그 버킷은 SSE-S3로 암호화하고 공개 접근을 막는다.
+AWS-0015
