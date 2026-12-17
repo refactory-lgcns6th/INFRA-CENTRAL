@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 00. 계정 사전 확인(조회만, 아무것도 만들지 않는다)
-#   자격 증명(루트 아님), 리전, 노트북 도구, VPC 한도(INFRA-CUSTOMER와 같은 계정에 함께 뜬다), Fargate vCPU 한도, Lambda 동시 실행 한도
+#   자격 증명(루트 아님), 리전, 노트북 도구, VPC 한도(venfit-infra-customer와 같은 계정에 함께 뜬다), Fargate vCPU 한도, Lambda 동시 실행 한도
 #
 # 사용: AWS_PROFILE=<프로필> scripts/precheck/00_preflight.sh [--env precheck|prod] [--dry-run] [--yes]
 # shellcheck source=scripts/precheck/lib.sh

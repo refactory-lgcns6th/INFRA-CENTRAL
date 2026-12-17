@@ -1,8 +1,8 @@
-# 사전 점검(12/22, 팀원 개인 계정, INFRA-CUSTOMER와 같은 계정). 복사해서 envs/precheck.tfvars 로 쓴다(커밋하지 않음).
+# 사전 점검(12/22, 팀원 개인 계정, venfit-infra-customer와 같은 계정). 복사해서 envs/precheck.tfvars 로 쓴다(커밋하지 않음).
 #   cp envs/precheck.tfvars.example envs/precheck.tfvars
 # 같은 날 지우고 다시 만들 수 있게 지우기 값을 미리 넣었다. 나머지는 본 배포와 같다.
 
-# TODO(사람): AWS CLI 프로필 이름(INFRA-CUSTOMER 사전 점검과 같은 프로필이면 된다)
+# TODO(사람): AWS CLI 프로필 이름(venfit-infra-customer 사전 점검과 같은 프로필이면 된다)
 aws_profile = "TODO(사람)"
 
 # TODO(사람): 예산 알림을 받을 메일
