@@ -33,7 +33,7 @@ INFRA-CUSTOMER 사전 점검과 **같은 계정**에서 한다. 하루 순서는
 | 중앙 DB 연결 | 배치 안 `psql`(postgres 16.16-alpine)로 접속, `sslmode=require` | DB 보안 그룹(배치 SG만 허용), RDS 관리 비밀 값 |
 | KMS 서명(배치 역할) | 배치 역할로 `kms:Sign` → 봉투 형식 `manifest.json`을 bundle 버킷에 | 키 정책 `CollectorSignOnly`, 배치 역할 S3 쓰기 |
 | 배포 API 인증 | 키 없음·틀린 키 → 401 | Lambda 로그 `/aws/lambda/venfit-central-distribution-api` |
-| 배포 API GET /manifest | 시험 고객사 키(`customer-keys`에 해시만) → 200 | 비밀 값 `customer-keys` 형식 `{고객사ID: sha256(키)}` |
+| 배포 API GET /manifest | 시험 고객사 키(`customer-keys`에 해시만 더한다, 기존 키는 그대로) → 200 | 비밀 값 `customer-keys` 형식 `{고객사ID: sha256(키)}` |
 | 신호 금지 필드 거부 | `unit_price`가 섞인 신호 → 400 | `handler.py` 금지 필드 |
 | 신호 받기 | 다섯 필드 신호 1건 → 202, `signals/<고객사ID>/`에 저장 | Lambda 역할 `WriteSignalsOnly` |
 | S3 서명 URL | 받은 URL로 200, 유효 300초, 서명을 바꾸면 403 | Lambda 역할 `PresignBundles` |

@@ -39,7 +39,7 @@ def main():
         "requiresCompatibilities": ["FARGATE"],
         "cpu": src["cpu"],
         "memory": src["memory"],
-        "runtimePlatform": {"operatingSystemFamily": "LINUX", "cpuArchitecture": "X86_64"},
+        "runtimePlatform": src.get("runtimePlatform", {"operatingSystemFamily": "LINUX", "cpuArchitecture": "X86_64"}),
         "containerDefinitions": [
             {
                 "name": "db-check",

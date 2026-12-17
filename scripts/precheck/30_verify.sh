@@ -10,7 +10,7 @@
 #   6. 서명 검증: KMS 공개 키(PEM)로 노트북에서 openssl 검증, payload를 바꾸면 실패
 #   7. 수집 스케줄 상태, 예산
 #
-# 시험용 고객사 키를 만들어 비밀 값 customer-keys에 넣는다(키 해시만). 키와 주소·공개 키는
+# 시험용 고객사 키를 만들어 비밀 값 customer-keys에 더한다(키 해시만, 기존 고객사 키는 그대로). 키와 주소·공개 키는
 # precheck-results/<환경>/link.env, bundle-signing.pem 에 남긴다(커밋하지 않음).
 # INFRA-CUSTOMER scripts/precheck/50_link.sh(연결 시험)가 이 값을 입력으로 받는다.
 #
@@ -84,8 +84,15 @@ if [ "$DRY_RUN" -eq 1 ]; then
 else
   CKEY=$(openssl rand -hex 32)
   CHASH=$(printf '%s' "$CKEY" | openssl dgst -sha256 -r | cut -d' ' -f1)
-  aws secretsmanager put-secret-value --secret-id "${NAME_PREFIX}/customer-keys" \
-    --secret-string "{\"${CUSTOMER_ID}\":\"${CHASH}\"}" >/dev/null
+  # 이미 있는 고객사 키는 그대로 두고 시험 고객사만 더한다
+  cur=$(aws secretsmanager get-secret-value --secret-id "${NAME_PREFIX}/customer-keys" --query SecretString --output text 2>/dev/null)
+  merged=$(CUR="$cur" "$PY" -c 'import json,os,sys
+try: d=json.loads(os.environ.get("CUR") or "{}")
+except ValueError: d={}
+d=d if isinstance(d,dict) else {}
+d[sys.argv[1]]=sys.argv[2]; print(json.dumps(d))' "$CUSTOMER_ID" "$CHASH")
+  aws secretsmanager put-secret-value --secret-id "${NAME_PREFIX}/customer-keys" --secret-string "$merged" >/dev/null
+  unset cur merged
   umask 077
   cat > "${RESULTS_DIR}/link.env" <<EOF
 # 30_verify.sh가 만든 시험용 연결 값. 커밋하지 않는다. INFRA-CUSTOMER 50_link.sh 입력.
