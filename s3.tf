@@ -11,6 +11,9 @@ locals {
 resource "aws_s3_bucket" "this" {
   for_each = local.buckets
   bucket   = each.value
+
+  # 사전 점검에서만 true: 객체(버전 포함)가 있어도 지운다
+  force_destroy = var.force_destroy_data
 }
 
 resource "aws_s3_bucket_public_access_block" "this" {

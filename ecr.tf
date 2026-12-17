@@ -2,6 +2,7 @@
 resource "aws_ecr_repository" "collector" {
   name                 = "${local.name}/collector"
   image_tag_mutability = "IMMUTABLE"
+  force_delete         = var.force_destroy_data # 사전 점검에서만 true: 이미지가 있어도 지운다
 
   image_scanning_configuration {
     scan_on_push = true

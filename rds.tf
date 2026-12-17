@@ -30,8 +30,8 @@ resource "aws_db_instance" "central" {
   maintenance_window      = "sun:18:30-sun:19:30"
 
   deletion_protection       = var.db_deletion_protection
-  skip_final_snapshot       = false
-  final_snapshot_identifier = "${local.name}-db-final"
+  skip_final_snapshot       = var.db_skip_final_snapshot
+  final_snapshot_identifier = var.db_skip_final_snapshot ? null : "${local.name}-db-final"
   copy_tags_to_snapshot     = true
 
   auto_minor_version_upgrade   = true
