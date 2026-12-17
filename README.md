@@ -16,7 +16,7 @@
 | `secrets.tf` | 공공 API 키, 고객사 키 자리 | 값은 코드에 넣지 않음 |
 | `kms.tf` | 배포 묶음 서명 키 (KMS 비대칭, ECC_NIST_P256) | 배치는 서명만, 배포 API는 공개키 읽기만 |
 | `budget.tf` | 월 예산 경보(기본 $30) | |
-| `bootstrap/` | state 버킷, GitHub OIDC, plan·apply 역할 | 계정마다 맨 처음 한 번 |
+| `bootstrap/` | state 버킷, GitHub OIDC, plan·apply 역할. 사전 점검만 권한 목록용 추적·Access Analyzer 역할(`create_precheck_trail`, `precheck_trail.tf`) | 계정마다 맨 처음 한 번 |
 
 테이블(14개)은 여기서 만들지 않는다. 중앙 앱 레포의 `migrations/`가 만든다.
 
@@ -164,6 +164,7 @@ terraform validate
   | `db_skip_final_snapshot` | false | true | 최종 스냅샷을 남기지 않는다. 이름(`venfit-central-db-final`)이 고정이라 남으면 다시 만들 때 충돌한다 |
   | `db_deletion_protection` | true | false | 삭제 보호 |
   | bootstrap `create_github_roles` | true | false | GitHub OIDC 공급자·역할을 만들지 않고 state 버킷만 만든다 |
+  | bootstrap `create_precheck_trail` | false | true | 권한 목록용 추적(S3)·Access Analyzer 역할. 10_bootstrap이 먼저 만들고 99_leftovers가 지운다 |
 
 - 서명 KMS 키는 지워도 7일(최소) 동안 삭제 대기로 남는다. 별칭은 바로 지워져 다시 만들 수 있다.
 

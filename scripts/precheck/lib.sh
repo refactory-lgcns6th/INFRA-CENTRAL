@@ -71,6 +71,12 @@ tf_out() {
   terraform -chdir="$REPO_ROOT" output -raw "$1"
 }
 
+# bootstrap 출력(작업 공간 = 환경). 값이 없으면 빈 문자열: boot_out <이름>
+boot_out() {
+  if [ "$DRY_RUN" -eq 1 ]; then printf 'DRY_RUN_%s' "$1"; return; fi
+  TF_WORKSPACE="$ENV_NAME" terraform -chdir="${REPO_ROOT}/bootstrap" output -raw "$1" 2>/dev/null || true
+}
+
 # terraform output JSON에서 키 하나
 tf_out_key() {
   if [ "$DRY_RUN" -eq 1 ]; then printf 'DRY_RUN_%s_%s' "$1" "$2"; return; fi
