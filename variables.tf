@@ -55,6 +55,30 @@ variable "db_deletion_protection" {
   default     = true
 }
 
+variable "db_skip_final_snapshot" {
+  description = "지울 때 최종 스냅샷을 남기지 않는다. 같은 날 만들고 지우는 사전 점검에서만 true(스냅샷 이름이 고정이라 남으면 다시 만들 때 충돌하고 저장 비용이 남는다)"
+  type        = bool
+  default     = false
+}
+
+# ---------- 지우기(사전 점검) ----------
+variable "secret_recovery_window_days" {
+  description = "비밀 값을 지운 뒤 복구 대기 일수. 0이면 바로 지워져 같은 이름으로 곧바로 다시 만들 수 있다(사전 점검). 본 배포는 30"
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.secret_recovery_window_days == 0 || (var.secret_recovery_window_days >= 7 && var.secret_recovery_window_days <= 30)
+    error_message = "0 또는 7~30."
+  }
+}
+
+variable "force_destroy_data" {
+  description = "지울 때 S3 버킷 안 객체와 ECR 이미지까지 함께 지운다. 사전 점검에서만 true"
+  type        = bool
+  default     = false
+}
+
 # ---------- 수집 배치 ----------
 variable "signal_min_customers" {
   description = "신호를 승격할 때 필요한 서로 다른 고객사 수(아키텍처 v2.2 기본 3). 배치 환경 변수 SIGNAL_MIN_CUSTOMERS로 넘긴다"

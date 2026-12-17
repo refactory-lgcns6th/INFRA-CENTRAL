@@ -152,6 +152,17 @@ terraform validate
   aws secretsmanager put-secret-value --secret-id venfit-central/public-api-keys --secret-string '{"data_go_kr":"..."}'
   ```
 - 시연이 끝나면 `db_deletion_protection = false`로 바꾸고 `terraform destroy`. state 버킷은 bootstrap에서 따로 지운다.
+- 같은 날 만들고 지우는 사전 점검에서만 아래 값을 바꾼다(기본값은 본 배포용, 안전한 쪽).
+
+  | 변수 | 기본 | 사전 점검 | 하는 일 |
+  |---|---|---|---|
+  | `secret_recovery_window_days` | 30 | 0 | 비밀 값을 바로 지운다. 30이면 30일 동안 같은 이름으로 다시 못 만든다 |
+  | `force_destroy_data` | false | true | S3 버킷(객체·버전 포함)과 ECR 저장소(이미지 포함)를 비우고 지운다 |
+  | `db_skip_final_snapshot` | false | true | 최종 스냅샷을 남기지 않는다. 이름(`venfit-central-db-final`)이 고정이라 남으면 다시 만들 때 충돌한다 |
+  | `db_deletion_protection` | true | false | 삭제 보호 |
+  | bootstrap `create_github_roles` | true | false | GitHub OIDC 공급자·역할을 만들지 않고 state 버킷만 만든다 |
+
+- 서명 KMS 키는 지워도 7일(최소) 동안 삭제 대기로 남는다. 별칭은 바로 지워져 다시 만들 수 있다.
 
 ## 예상 비용 (서울, 50일)
 

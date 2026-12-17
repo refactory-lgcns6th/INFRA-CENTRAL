@@ -1,4 +1,5 @@
 # 계정마다 맨 처음 한 번, 노트북에서 로컬 state로 실행한다.
+# 사전 점검(개인 계정, 하루)은 create_github_roles = false 로 state 버킷만 만든다.
 #   cd bootstrap && terraform init && terraform apply -var aws_profile=venfit-central
 # 만드는 것
 #   1) Terraform state 버킷 (S3 잠금 파일 사용, DynamoDB 필요 없음)
@@ -39,6 +40,12 @@ variable "github_environment" {
 variable "name" {
   type    = string
   default = "venfit-central"
+}
+
+variable "create_github_roles" {
+  description = "GitHub OIDC 공급자와 plan·apply 역할을 만들지. 사전 점검처럼 노트북에서만 apply 하는 계정이면 false(state 버킷만)"
+  type        = bool
+  default     = true
 }
 
 variable "create_oidc_provider" {
@@ -90,24 +97,31 @@ resource "aws_s3_bucket_public_access_block" "tfstate" {
 }
 
 # ---------- GitHub OIDC ----------
+locals {
+  make_oidc = var.create_github_roles && var.create_oidc_provider
+  find_oidc = var.create_github_roles && !var.create_oidc_provider
+}
+
 resource "aws_iam_openid_connect_provider" "github" {
-  count           = var.create_oidc_provider ? 1 : 0
+  count           = local.make_oidc ? 1 : 0
   url             = "https://token.actions.githubusercontent.com"
   client_id_list  = ["sts.amazonaws.com"]
   thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
 }
 
 data "aws_iam_openid_connect_provider" "github" {
-  count = var.create_oidc_provider ? 0 : 1
+  count = local.find_oidc ? 1 : 0
   url   = "https://token.actions.githubusercontent.com"
 }
 
 locals {
-  oidc_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.github[0].arn
+  oidc_arn = local.make_oidc ? aws_iam_openid_connect_provider.github[0].arn : (local.find_oidc ? data.aws_iam_openid_connect_provider.github[0].arn : "")
 }
 
 # plan: 이 레포의 PR과 main에서만
 data "aws_iam_policy_document" "plan_trust" {
+  count = var.create_github_roles ? 1 : 0
+
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
@@ -132,6 +146,8 @@ data "aws_iam_policy_document" "plan_trust" {
 
 # apply: 이 레포의 지정 Environment(승인 거친 작업)에서만
 data "aws_iam_policy_document" "apply_trust" {
+  count = var.create_github_roles ? 1 : 0
+
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
@@ -152,18 +168,24 @@ data "aws_iam_policy_document" "apply_trust" {
 }
 
 resource "aws_iam_role" "plan" {
+  count = var.create_github_roles ? 1 : 0
+
   name                 = "${var.name}-github-plan"
-  assume_role_policy   = data.aws_iam_policy_document.plan_trust.json
+  assume_role_policy   = data.aws_iam_policy_document.plan_trust[0].json
   max_session_duration = 3600
 }
 
 resource "aws_iam_role_policy_attachment" "plan_readonly" {
-  role       = aws_iam_role.plan.name
+  count = var.create_github_roles ? 1 : 0
+
+  role       = aws_iam_role.plan[0].name
   policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
 }
 
 # plan도 state 잠금 파일을 써야 해서 state 버킷 쓰기 권한이 필요하다
 data "aws_iam_policy_document" "state_rw" {
+  count = var.create_github_roles ? 1 : 0
+
   statement {
     actions   = ["s3:ListBucket"]
     resources = [aws_s3_bucket.tfstate.arn]
@@ -175,20 +197,26 @@ data "aws_iam_policy_document" "state_rw" {
 }
 
 resource "aws_iam_role_policy" "plan_state" {
+  count = var.create_github_roles ? 1 : 0
+
   name   = "tfstate"
-  role   = aws_iam_role.plan.id
-  policy = data.aws_iam_policy_document.state_rw.json
+  role   = aws_iam_role.plan[0].id
+  policy = data.aws_iam_policy_document.state_rw[0].json
 }
 
 resource "aws_iam_role" "apply" {
+  count = var.create_github_roles ? 1 : 0
+
   name                 = "${var.name}-github-apply"
-  assume_role_policy   = data.aws_iam_policy_document.apply_trust.json
+  assume_role_policy   = data.aws_iam_policy_document.apply_trust[0].json
   max_session_duration = 3600
 }
 
 # 처음엔 넓게 시작하고, 자원이 정해지면 필요한 서비스만 남기도록 줄인다
 resource "aws_iam_role_policy_attachment" "apply_admin" {
-  role       = aws_iam_role.apply.name
+  count = var.create_github_roles ? 1 : 0
+
+  role       = aws_iam_role.apply[0].name
   policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
 }
 
@@ -198,10 +226,36 @@ output "state_bucket" {
 
 output "plan_role_arn" {
   description = "GitHub 변수 AWS_PLAN_ROLE_ARN 에 넣는다"
-  value       = aws_iam_role.plan.arn
+  value       = one(aws_iam_role.plan[*].arn)
 }
 
 output "apply_role_arn" {
   description = "GitHub Environment 변수 AWS_APPLY_ROLE_ARN 에 넣는다"
-  value       = aws_iam_role.apply.arn
+  value       = one(aws_iam_role.apply[*].arn)
+}
+
+# create_github_roles에 count를 붙이면서 주소가 바뀌었다. 이미 만든 역할을 지우고 다시 만들지 않게 한다.
+moved {
+  from = aws_iam_role.plan
+  to   = aws_iam_role.plan[0]
+}
+
+moved {
+  from = aws_iam_role.apply
+  to   = aws_iam_role.apply[0]
+}
+
+moved {
+  from = aws_iam_role_policy_attachment.plan_readonly
+  to   = aws_iam_role_policy_attachment.plan_readonly[0]
+}
+
+moved {
+  from = aws_iam_role_policy.plan_state
+  to   = aws_iam_role_policy.plan_state[0]
+}
+
+moved {
+  from = aws_iam_role_policy_attachment.apply_admin
+  to   = aws_iam_role_policy_attachment.apply_admin[0]
 }
