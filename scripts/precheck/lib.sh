@@ -1,0 +1,148 @@
+# shellcheck shell=bash
+# 사전 점검 스크립트 공통 함수. 각 스크립트가 source 한다.
+#
+# 옵션(모든 스크립트 공통)
+#   --env <이름>   환경: precheck(사전 점검, 기본) | prod(벤핏 운영 계정)
+#   --dry-run      실행할 명령만 출력한다. AWS·클러스터에 접속하지 않는다
+#   --yes          "이 계정이 맞습니까?" 확인을 건너뛴다(자동 실행용, 사람이 쓸 때는 쓰지 않는다)
+# 환경 변수
+#   AWS_PROFILE    쓸 AWS 프로필(필수, dry-run 제외)
+#   AWS_REGION     기본 ap-northeast-2
+
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+export AWS_REGION="${AWS_REGION:-ap-northeast-2}"
+export AWS_PAGER=""
+ENV_NAME="precheck"
+DRY_RUN=0
+ASSUME_YES=0
+# 다른 스크립트가 쓰는 값
+# shellcheck disable=SC2034
+NAME_PREFIX="venfit-central"
+PY="$(command -v python3 || command -v python || echo python3)"
+
+parse_args() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --env) ENV_NAME="${2:?--env 다음에 이름이 필요하다}"; shift 2 ;;
+      --dry-run) DRY_RUN=1; shift ;;
+      --yes) ASSUME_YES=1; shift ;;
+      -h|--help) sed -n '2,12p' "${BASH_SOURCE[1]}"; exit 0 ;;
+      *) echo "모르는 옵션: $1" >&2; exit 2 ;;
+    esac
+  done
+  case "$ENV_NAME" in
+    precheck|prod) ;;
+    *) echo "--env는 precheck 또는 prod" >&2; exit 2 ;;
+  esac
+  # shellcheck disable=SC2034
+  VAR_FILE="envs/${ENV_NAME}.tfvars"
+  # shellcheck disable=SC2034
+  BACKEND_FILE="backend.${ENV_NAME}.hcl"
+  RESULTS_DIR="${REPO_ROOT}/precheck-results/${ENV_NAME}"
+  if [ "$DRY_RUN" -eq 0 ]; then mkdir -p "$RESULTS_DIR"; fi
+}
+
+log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
+
+# 바꾸는 명령: dry-run이면 출력만 한다
+run() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '[dry-run]'; printf ' %q' "$@"; printf '\n'
+  else
+    "$@"
+  fi
+}
+
+# 조회 명령: dry-run이면 출력하고 자리 값을 돌려준다
+query() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '[dry-run]' >&2; printf ' %q' "$@" >&2; printf '\n' >&2
+    printf 'DRY_RUN'
+  else
+    "$@"
+  fi
+}
+
+# terraform output 값(문자열). dry-run이면 자리 값
+tf_out() {
+  if [ "$DRY_RUN" -eq 1 ]; then printf 'DRY_RUN_%s' "$1"; return; fi
+  terraform -chdir="$REPO_ROOT" output -raw "$1"
+}
+
+# terraform output JSON에서 키 하나
+tf_out_key() {
+  if [ "$DRY_RUN" -eq 1 ]; then printf 'DRY_RUN_%s_%s' "$1" "$2"; return; fi
+  terraform -chdir="$REPO_ROOT" output -json "$1" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$2"
+}
+
+# 프로필과 계정 ID를 보여 주고 확인을 받는다
+confirm_account() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    log "dry-run: 환경 ${ENV_NAME}, 프로필 ${AWS_PROFILE:-<없음>}, 계정 확인은 건너뛴다"
+    ACCOUNT_ID="DRY_RUN_ACCOUNT"
+    return
+  fi
+  : "${AWS_PROFILE:?AWS_PROFILE을 지정한다. 예: AWS_PROFILE=precheck make precheck-preflight}"
+  local arn
+  arn=$(aws sts get-caller-identity --query Arn --output text) || { echo "자격 증명을 읽지 못했다" >&2; exit 1; }
+  ACCOUNT_ID=$(printf '%s' "$arn" | cut -d: -f5)
+  case "$arn" in *:root) echo "루트 계정 자격 증명이다. IAM 사용자로 바꾼다." >&2; exit 1 ;; esac
+  echo "=================================================="
+  echo " 환경      : ${ENV_NAME}"
+  echo " AWS_PROFILE: ${AWS_PROFILE}"
+  echo " 계정 ID   : ${ACCOUNT_ID}"
+  echo " 주체      : ${arn}"
+  echo " 리전      : ${AWS_REGION}"
+  echo "=================================================="
+  if [ "$ASSUME_YES" -eq 1 ]; then return; fi
+  local ans
+  read -r -p "이 계정이 맞습니까? 맞으면 yes 입력: " ans
+  [ "$ans" = "yes" ] || { echo "멈춘다." >&2; exit 1; }
+}
+
+# 사람 확인(apply·destroy 같은 큰 변경 전)
+confirm() {
+  if [ "$DRY_RUN" -eq 1 ] || [ "$ASSUME_YES" -eq 1 ]; then return; fi
+  local ans
+  read -r -p "$1 계속하려면 yes 입력: " ans
+  [ "$ans" = "yes" ] || { echo "멈춘다." >&2; exit 1; }
+}
+
+# 결과 표: result <항목> <PASS|FAIL|SKIP> <설명>
+RESULT_ROWS=()
+FAILS=0
+result() {
+  RESULT_ROWS+=("| $1 | $2 | $3 |")
+  [ "$2" = "FAIL" ] && FAILS=$((FAILS + 1))
+  printf '%-5s %s: %s\n' "$2" "$1" "$3"
+}
+
+# 결과 표를 출력하고 파일로 남긴다
+write_results() { # $1 파일 이름
+  local table
+  table=$(
+    echo "| 항목 | 결과 | 설명 |"
+    echo "|---|---|---|"
+    if [ "${#RESULT_ROWS[@]}" -gt 0 ]; then printf '%s\n' "${RESULT_ROWS[@]}"; fi
+  )
+  echo
+  printf '%s\n' "$table"
+  if [ "$DRY_RUN" -eq 0 ]; then
+    printf '%s\n' "$table" > "${RESULTS_DIR}/$1"
+    log "결과: ${RESULTS_DIR}/$1"
+  fi
+}
+
+# 파일의 __이름__ 자리를 값으로 바꿔 출력한다: render <파일> 이름=값 ...
+render() {
+  local f="$1"; shift
+  local s
+  s=$(cat "$f")
+  local kv
+  for kv in "$@"; do
+    s=${s//__${kv%%=*}__/${kv#*=}}
+  done
+  printf '%s\n' "$s"
+}

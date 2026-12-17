@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# 10. state 버킷 만들기(bootstrap/)와 backend.<환경>.hcl 만들기
+#
+# - state 잠금은 S3 잠금 파일(use_lockfile)이라 DynamoDB 잠금 테이블은 만들지 않는다.
+# - bootstrap state는 로컬 파일이다. 계정이 섞이지 않게 환경마다 작업 공간(workspace)을 나눈다
+#   (bootstrap/terraform.tfstate.d/<환경>/, 커밋하지 않음).
+# - 사전 점검은 GitHub 역할을 만들지 않는다(create_github_roles=false). 운영 계정은 기본값(true).
+#
+# 사용: AWS_PROFILE=<프로필> scripts/precheck/10_bootstrap.sh [--env precheck|prod] [--dry-run] [--yes]
+# shellcheck source=scripts/precheck/lib.sh
+source "$(dirname "$0")/lib.sh"
+parse_args "$@"
+confirm_account
+
+BOOT="${REPO_ROOT}/bootstrap"
+extra=()
+if [ "$ENV_NAME" = "precheck" ]; then extra+=(-var create_github_roles=false); fi
+
+log "bootstrap init (작업 공간 ${ENV_NAME})"
+run terraform -chdir="$BOOT" init -input=false
+run terraform -chdir="$BOOT" workspace select -or-create "$ENV_NAME"
+
+start=$(date +%s)
+run terraform -chdir="$BOOT" plan -input=false -var "aws_profile=${AWS_PROFILE:-}" "${extra[@]}" -out=bootstrap.tfplan
+confirm "위 plan으로 state 버킷을 만든다."
+run terraform -chdir="$BOOT" apply -input=false bootstrap.tfplan
+run rm -f "${BOOT}/bootstrap.tfplan"
+log "bootstrap 걸린 시간: $(( $(date +%s) - start ))초"
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  bucket="DRY_RUN_STATE_BUCKET"
+else
+  bucket=$(terraform -chdir="$BOOT" output -raw state_bucket)
+fi
+
+out="${REPO_ROOT}/${BACKEND_FILE}"
+log "${BACKEND_FILE} 만들기 (커밋하지 않음)"
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "[dry-run] write ${out}: bucket=${bucket}, key=central/terraform.tfstate, profile=${AWS_PROFILE:-}"
+else
+  cat > "$out" <<EOF
+# scripts/precheck/10_bootstrap.sh가 만든 파일. 커밋하지 않는다.
+bucket       = "${bucket}"
+key          = "central/terraform.tfstate"
+region       = "${AWS_REGION}"
+use_lockfile = true
+profile      = "${AWS_PROFILE}"
+EOF
+  echo "${out}:"; cat "$out"
+fi
+log "다음: scripts/precheck/20_apply.sh --env ${ENV_NAME}"
