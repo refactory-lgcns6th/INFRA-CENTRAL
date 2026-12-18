@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 00. 계정 사전 확인(조회만, 아무것도 만들지 않는다)
-#   자격 증명(루트 아님), 리전, 노트북 도구, VPC 한도(venfit-infra-customer와 같은 계정에 함께 뜬다), Fargate vCPU 한도, Lambda 동시 실행 한도
+#   자격 증명(루트 아님), 리전, 노트북 도구, VPC 한도(같은 계정에서 venfit-infra-customer를 지운 뒤 시작한다. 남은 VPC가 있으면 함께 센다), Fargate vCPU 한도, Lambda 동시 실행 한도
 #
 # 사용: AWS_PROFILE=<프로필> scripts/precheck/00_preflight.sh [--env precheck|prod] [--dry-run] [--yes]
 # shellcheck source=scripts/precheck/lib.sh
@@ -13,7 +13,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   cat <<'LIST'
   - aws sts get-caller-identity (루트 아님, 계정 확인)
   - 노트북 도구: terraform 1.10 이상, aws v2, python3, openssl, curl
-  - aws ec2 describe-vpcs + service-quotas (VPC 한도: 고객사 2개 + 중앙 1개 + 기본 VPC)
+  - aws ec2 describe-vpcs + service-quotas (VPC 한도: 지금 있는 VPC + 중앙 1개)
   - aws service-quotas list-service-quotas (Fargate On-Demand vCPU), aws lambda get-account-settings (동시 실행)
 LIST
   exit 0

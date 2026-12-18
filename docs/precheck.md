@@ -1,17 +1,19 @@
 # 중앙 사전 점검 (12/22 화, 팀원 개인 계정)
 
-venfit-infra-customer 사전 점검과 **같은 계정**에서 한다. 하루 순서는 아래와 같다(고객사 쪽 자세한 내용은 venfit-infra-customer `docs/precheck.md`).
+venfit-infra-customer 사전 점검과 **같은 계정, 같은 IAM 사용자**로 한다. 오전에 고객사를 만들고 **다 지운 뒤** 오후에 중앙을 한다. 두 시스템은 동시에 뜨지 않는다(고객사 쪽 자세한 내용은 venfit-infra-customer `docs/precheck.md`).
 
 | 시각 | 어디서 | 명령 | 하는 일 |
 |---|---|---|---|
-| 09:00 | venfit-infra-customer | `make precheck-preflight` → `bootstrap` → `apply` → `verify` | 고객사 만들기·확인 |
-| 13:00 | venfit-infra-central | `make precheck-preflight` | 도구, VPC 한도(고객사 2개 + 중앙 1개), Fargate·Lambda 한도(조회만) |
-| 13:10 | venfit-infra-central | `make precheck-bootstrap` | **사전 점검 추적·Access Analyzer 역할 먼저**(`create_precheck_trail=true`), 그다음 state 버킷(`create_github_roles=false`), `backend.precheck.hcl` |
-| 13:20 | venfit-infra-central | `make precheck-apply` | apply → 다시 plan(변경 0). 15분 안팎(RDS가 가장 오래 걸린다) |
-| 14:00 | venfit-infra-central | `make precheck-verify` | 아래 확인 표. 끝나면 `precheck-results/precheck/link.env`가 생긴다 |
-| 15:00 | venfit-infra-customer | `make precheck-link` | 둘을 함께 띄운 채 고객사 파드 → 중앙 배포 API 연결 시험(`link.env`를 입력으로) |
-| 16:00 | 두 레포 | `make precheck-permissions` | 실제 쓴 권한 뽑기. 각 레포 bootstrap이 만든 추적·역할을 쓴다(입력 값 없음) |
-| 17:00 | 두 레포 | `make precheck-destroy` → `make precheck-leftovers` | 둘 다 지우고 남은 자원 찾기. leftovers가 사전 점검 추적·역할도 지운다 |
+| 09:00 | venfit-infra-customer | `make precheck-preflight` → `bootstrap` → `apply` → `verify` → `permissions` → `destroy` → `leftovers` | 고객사 만들기·확인·권한 목록·지우기(12:15 지우기 시작, 30~40분) |
+| 13:30 | venfit-infra-central | `make precheck-preflight` | 고객사 leftovers가 끝난 뒤 시작. 도구, VPC 한도(지금 VPC + 중앙 1개), Fargate·Lambda 한도(조회만) |
+| 13:35 | venfit-infra-central | `make precheck-bootstrap` | **사전 점검 추적·Access Analyzer 역할 먼저**(`create_precheck_trail=true`), 그다음 state 버킷(`create_github_roles=false`), `backend.precheck.hcl` |
+| 13:45 | venfit-infra-central | `make precheck-apply` | apply → 다시 plan(변경 0). 15분 안팎(RDS가 가장 오래 걸린다) |
+| 14:10 | venfit-infra-central | `make precheck-verify` | 아래 확인 표 |
+| 14:40 | venfit-infra-central | `make precheck-permissions` | 실제 쓴 권한 뽑기. bootstrap이 만든 추적·역할을 쓴다(입력 값 없음, 지우기 전에) |
+| 15:00 | venfit-infra-central | `make precheck-destroy` → `make precheck-leftovers` | 지우고 남은 자원 찾기. leftovers가 사전 점검 추적·역할도 지운다 |
+| 15:30 | 두 레포 | state 버킷 | leftovers가 알려 준 명령으로 사람이 지운다 |
+
+연결 시험(venfit-infra-customer `make precheck-link`)은 12/22에 하지 않는다. 1/12 주 첫날 실제 구성(이 레포의 운영 계정 ↔ 고객사 교육용 계정)에서 한다. 그 전에 운영 계정에서 `make precheck-verify ENV=prod`를 돌려 `precheck-results/prod/link.env`를 만든다(아래 "연결 시험 입력").
 
 명령 앞에 `AWS_PROFILE=<프로필>`을 붙인다. 모든 스크립트는 시작할 때 프로필과 계정 ID를 보여 주고 "이 계정이 맞습니까?"를 묻는다. `DRY_RUN=1`이면 실행할 명령만 출력한다(AWS 접속 없음).
 
@@ -22,7 +24,7 @@ venfit-infra-customer 사전 점검과 **같은 계정**에서 한다. 하루 �
 | `envs/precheck.tfvars` (`envs/precheck.tfvars.example` 복사) | `aws_profile` | 개인 계정 IAM 사용자 프로필(고객사와 같은 것) |
 | | `budget_emails` | 예산 알림 메일 |
 | 환경 변수 | `AWS_PROFILE` | 위 프로필 |
-| 환경 변수(16:00, 운영 계정만) | `TRAIL_ARN`, `ACCESS_ANALYZER_ROLE` | 사전 점검은 비운다(bootstrap이 만든다). 운영 계정은 그 계정의 추적과 직접 준비한 서비스 역할 ARN |
+| 환경 변수(권한 목록, 운영 계정만) | `TRAIL_ARN`, `ACCESS_ANALYZER_ROLE` | 사전 점검은 비운다(bootstrap이 만든다). 운영 계정은 그 계정의 추적과 직접 준비한 서비스 역할 ARN |
 
 ## 확인 표 (`30_verify.sh`)
 
@@ -40,14 +42,19 @@ venfit-infra-customer 사전 점검과 **같은 계정**에서 한다. 하루 �
 | 수집 스케줄·예산 | 스케줄 상태(사전 점검은 DISABLED), 예산 있음 | |
 
 - 시험 매니페스트 형식은 CENTRAL `contracts/bundle-manifest.md` 초안 v0의 봉투다. 서명은 `MessageType = RAW`로 payload를 넘긴다(KMS가 SHA-256을 계산하므로 다이제스트를 넘긴 것과 같은 서명).
-- 시험용 고객사 키·API 주소·공개 키는 `precheck-results/precheck/link.env`, `bundle-signing.pem`에 남는다(커밋하지 않음). 15:00 연결 시험의 입력이다.
+- 시험용 고객사 키·API 주소·공개 키는 `precheck-results/<환경>/link.env`, `bundle-signing.pem`에 남는다(커밋하지 않음).
 
-## 권한 목록 뽑기 (16:00)
+## 연결 시험 입력 (1/12 주 첫날)
+
+- 운영 계정(`ENV=prod`)의 30_verify가 만든 `precheck-results/prod/link.env`를 고객사 쪽 사람에게 건넨다(채팅·이슈에 붙이지 않는다). 고객사는 이 파일로 `make precheck-link ENV=edu`를 돌린다.
+- 확인 필요: 중앙을 운영 계정에 언제 올릴지(1/12 전이어야 한다), 시험 고객사 키(`precheck-customer-a`)를 시험 뒤 `customer-keys`에서 지울지.
+
+## 권한 목록 뽑기 (14:40)
 
 - 중앙 본체에는 추적이 없다. 그래서 `10_bootstrap.sh`가 사전 점검에서만 추적 `venfit-central-precheck-trail`(모든 리전·글로벌 서비스 관리 이벤트, S3 `venfit-central-precheck-trail-<계정 ID>`)과 역할 `service-role/AccessAnalyzerMonitorServiceRole_venfit-central`을 **맨 먼저** 만든다. state 버킷·본체 apply 전 작업까지 기록된다. 고객사 추적을 빌려 쓰지 않는다.
 - 역할 권한은 IAM 사용 설명서 예시와 같다: 신뢰 주체 `access-analyzer.amazonaws.com`, `cloudtrail:GetTrail`, `iam:GenerateServiceLastAccessedDetails`, `iam:GetServiceLastAccessedDetails`, 추적 버킷 `s3:GetObject`·`s3:ListBucket`.
 - `80_permissions.sh`의 시작 시각은 `apply-times.md` 첫 줄(추적을 만든 시각)이다. `99_leftovers.sh`가 추적·역할을 지우므로 그 전에 뽑는다.
-- 두 레포를 **같은 IAM 사용자**로 돌리면 시간이 겹치는 동안 서로의 동작이 두 초안에 섞인다. 초안을 서비스별로 보고 이 레포 것만 옮긴다(고객사: eks, ec2, elasticloadbalancing, bedrock 등 / 중앙: ecs, lambda, kms, scheduler 등). 깔끔하게 나누려면 레포마다 다른 IAM 사용자(프로필)로 돌린다.
+- 두 레포는 **같은 IAM 사용자**로 돌린다. 고객사를 다 지운 뒤(고객사 사전 점검 추적도 지워진 뒤)에 시작하므로 시간이 겹치지 않고, 초안에는 이 레포의 동작만 남는다.
 
 ## 지우기
 
