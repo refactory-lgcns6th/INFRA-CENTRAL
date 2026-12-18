@@ -20,7 +20,12 @@ ASSUME_YES=0
 # 다른 스크립트가 쓰는 값
 # shellcheck disable=SC2034
 NAME_PREFIX="venfit-central"
-PY="$(command -v python3 || command -v python || echo python3)"
+# Windows의 python3는 Store 설치 안내(앱 실행 별칭)일 수 있어 실행해 보고 고른다(3.8 이상)
+PY=python3
+for _c in python3 python py; do
+  if "$_c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then PY="$_c"; break; fi
+done
+unset _c
 
 parse_args() {
   while [ $# -gt 0 ]; do
