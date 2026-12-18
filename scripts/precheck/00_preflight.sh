@@ -22,11 +22,12 @@ fi
 ok()  { result "$1" PASS "$2"; }
 quota() { # $1 service-code, $2 JMESPath 조건(이름으로 찾는다. 계정 값이 없으면 기본값)
   local v
+  # 목록이 여러 쪽으로 나뉘면 --output text는 빈 쪽마다 None을 찍는다. 첫 값만 쓴다
   v=$(aws service-quotas list-service-quotas --service-code "$1" \
-        --query "Quotas[?$2].Value | [0]" --output text 2>/dev/null)
+        --query "Quotas[?$2].Value | [0]" --output text 2>/dev/null | grep -v '^None$' | head -n 1 || true)
   if [ -z "$v" ] || [ "$v" = "None" ]; then
     v=$(aws service-quotas list-aws-default-service-quotas --service-code "$1" \
-          --query "Quotas[?$2].Value | [0]" --output text 2>/dev/null)
+          --query "Quotas[?$2].Value | [0]" --output text 2>/dev/null | grep -v '^None$' | head -n 1 || true)
   fi
   [ "$v" = "None" ] && v=""
   printf '%s' "${v%%.*}"

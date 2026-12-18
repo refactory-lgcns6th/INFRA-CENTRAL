@@ -27,6 +27,17 @@ for _c in python3 python py; do
 done
 unset _c
 
+# Windows용 aws.exe는 줄 끝에 \r을 붙인다("allowed\r" != "allowed"). Git Bash에서만 출력에서 지운다.
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*)
+    aws() {
+      local _out _rc
+      _out=$(command aws "$@") && _rc=0 || _rc=$?
+      [ -n "$_out" ] && printf '%s\n' "${_out//$'\r'/}"
+      return "$_rc"
+    } ;;
+esac
+
 parse_args() {
   while [ $# -gt 0 ]; do
     case "$1" in
