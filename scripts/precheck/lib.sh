@@ -65,6 +65,41 @@ query() {
   fi
 }
 
+# 사전 점검 지우기 값. 비밀 값 복구 기간 등은 apply 때 state에 들어간 값으로 지우므로 apply 전에 확인한다.
+# 복구 기간이 0이 아니면 지운 비밀 값이 삭제 대기(기본 30일)로 남아 같은 이름으로 다시 만들 수 없다.
+WIPE_VALUES=(
+  'db_deletion_protection *= *false'
+  'db_skip_final_snapshot *= *true'
+  'force_destroy_data *= *true'
+  'secret_recovery_window_days *= *0'
+)
+
+# 사전 점검이면 envs/precheck.tfvars에 지우기 값이 정확히 들어 있는지 본다. 없으면 멈춘다.
+require_wipe_values() {
+  [ "$ENV_NAME" = "precheck" ] || return 0
+  [ "$DRY_RUN" -eq 0 ] || { echo "[dry-run] ${VAR_FILE} 지우기 값 확인: ${WIPE_VALUES[*]}"; return 0; }
+  local k missing=0
+  for k in "${WIPE_VALUES[@]}"; do
+    if ! grep -Eq "^[[:space:]]*${k}[[:space:]]*(#.*)?$" "$VAR_FILE"; then
+      echo "${VAR_FILE}에 '${k}'가 없다." >&2
+      missing=1
+    fi
+  done
+  [ "$missing" -eq 0 ] || { echo "envs/precheck.tfvars.example의 \"같은 날 지우고 다시 만들기\" 값을 그대로 넣는다." >&2; exit 1; }
+}
+
+# 사전 점검이면 이 레포 이름으로 시작하는 삭제 대기 비밀 값을 바로 지운다(같은 이름으로 곧바로 다시 만들 수 있게).
+purge_planned_secrets() {
+  [ "$ENV_NAME" = "precheck" ] || return 0
+  local ids s
+  ids=$(query aws secretsmanager list-secrets --include-planned-deletion \
+    --query "SecretList[?starts_with(Name, '${NAME_PREFIX}/')].Name" --output text)
+  for s in $ids; do
+    case "$s" in DRY_RUN|None) continue ;; esac
+    run aws secretsmanager delete-secret --force-delete-without-recovery --secret-id "$s" --query Name --output text
+  done
+}
+
 # terraform output 값(문자열). dry-run이면 자리 값
 tf_out() {
   if [ "$DRY_RUN" -eq 1 ]; then printf 'DRY_RUN_%s' "$1"; return; fi

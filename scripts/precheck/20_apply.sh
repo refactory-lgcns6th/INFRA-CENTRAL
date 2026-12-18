@@ -20,6 +20,7 @@ if [ "$DRY_RUN" -eq 0 ]; then
     exit 1
   fi
 fi
+require_wipe_values
 
 TIMES="${RESULTS_DIR}/apply-times.md"
 stamp() { if [ "$DRY_RUN" -eq 0 ]; then echo "| $1 | $(date '+%Y-%m-%d %H:%M:%S') | $2 |" >> "$TIMES"; fi; }
