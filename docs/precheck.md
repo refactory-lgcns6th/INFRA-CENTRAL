@@ -59,7 +59,10 @@ venfit-infra-customer 사전 점검과 **같은 계정, 같은 IAM 사용자**�
 ## 지우기
 
 - `envs/precheck.tfvars.example`에 지우기 값이 들어 있다: `db_deletion_protection = false`, `db_skip_final_snapshot = true`, `secret_recovery_window_days = 0`, `force_destroy_data = true`.
-- 서명 KMS 키는 7일(최소) 삭제 대기로 남는다. 별칭은 바로 지워져 같은 날 다시 만들 수 있다.
+- `20_apply`·`90_destroy`가 위 지우기 값이 정확히 들어 있는지 보고, 없으면 멈춘다. 특히 `secret_recovery_window_days = 0`이 apply 때 들어가 있어야 한다(지울 때는 state의 값을 쓴다). 0이 아니면 비밀 값 `venfit-central/public-api-keys`·`customer-keys`가 30일 삭제 대기로 남아, 이 계정을 운영 계정으로 다시 쓸 때(1/12 전) 같은 이름으로 만들 수 없다.
+- `90_destroy`는 destroy 뒤 `venfit-central/`로 시작하는 삭제 대기 비밀 값을 바로 지운다(복구 없이). RDS가 만든 비밀 값(`rds!db-…`)은 이름이 매번 달라 충돌하지 않는다.
+- 서명 KMS 키는 7일(최소) 삭제 대기로 남는다. 별칭(`alias/venfit-central-bundle-signing`)은 destroy 때 바로 지워지므로 새 키에 같은 별칭을 붙일 수 있다. 삭제 대기 키는 별칭이 없어 충돌하지 않는다.
+- state 버킷 이름(`venfit-central-tfstate-<계정 ID>`)은 사전 점검과 운영이 같다. 15:30에 지우지 않으면 운영 bootstrap이 같은 이름 버킷을 만들다 실패한다.
 - `99_leftovers.sh`는 먼저 bootstrap을 `create_precheck_trail=false`로 다시 apply해 사전 점검 추적·역할을 지운다(추적 버킷은 로그와 함께).
 - state 버킷은 `prevent_destroy`라 스크립트가 지우지 않는다. 마지막에 `99_leftovers.sh`가 알려 주는 명령으로 사람이 지운다.
 
