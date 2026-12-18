@@ -32,7 +32,16 @@ run terraform init -input=false -reconfigure -backend-config="$BACKEND_FILE"
 
 t0=$(date +%s)
 stamp "apply 시작" "-"
+# plan을 JSON으로 남긴다: InfraFit(비용 미리 보기) 입력과 실제 비용 비교용.
+# precheck-results/는 커밋하지 않는다. JSON에는 계정 ID와 민감 값이 평문으로 들어갈 수 있어 레포·공유 문서에 올리지 않는다.
+save_plan_json() { # $1 plan 파일, $2 저장 이름
+  local out="${RESULTS_DIR}/plan-$2.json"
+  if [ "$DRY_RUN" -eq 1 ]; then echo "[dry-run] terraform show -json $1 > ${out}"; return; fi
+  if terraform show -json "$1" > "$out"; then log "plan JSON: ${out}"; else log "plan JSON 저장 실패(apply는 계속): $1"; fi
+}
+
 run terraform plan -input=false -var-file="$VAR_FILE" -out=central.tfplan
+save_plan_json central.tfplan central
 confirm "위 plan을 apply 한다."
 run terraform apply -input=false central.tfplan
 run rm -f central.tfplan

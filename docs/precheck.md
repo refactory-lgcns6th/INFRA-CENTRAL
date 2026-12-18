@@ -53,6 +53,7 @@ venfit-infra-customer 사전 점검과 **같은 계정, 같은 IAM 사용자**�
 
 - 중앙 본체에는 추적이 없다. 그래서 `10_bootstrap.sh`가 사전 점검에서만 추적 `venfit-central-precheck-trail`(모든 리전·글로벌 서비스 관리 이벤트, S3 `venfit-central-precheck-trail-<계정 ID>`)과 역할 `service-role/AccessAnalyzerMonitorServiceRole_venfit-central`을 **맨 먼저** 만든다. state 버킷·본체 apply 전 작업까지 기록된다. 고객사 추적을 빌려 쓰지 않는다.
 - 역할 권한은 IAM 사용 설명서 예시와 같다: 신뢰 주체 `access-analyzer.amazonaws.com`, `cloudtrail:GetTrail`, `iam:GenerateServiceLastAccessedDetails`, `iam:GetServiceLastAccessedDetails`, 추적 버킷 `s3:GetObject`·`s3:ListBucket`.
+- `20_apply.sh`는 plan을 `precheck-results/<환경>/plan-central.json`으로 남긴다(InfraFit 비용 미리 보기 입력, 실제 비용과 비교). 계정 ID·민감 값이 들어갈 수 있어 커밋·공유하지 않는다.
 - `80_permissions.sh`의 시작 시각은 `apply-times.md` 첫 줄(추적을 만든 시각)이다. `99_leftovers.sh`가 추적·역할을 지우므로 그 전에 뽑는다.
 - 두 레포는 **같은 IAM 사용자**로 돌린다. 고객사를 다 지운 뒤(고객사 사전 점검 추적도 지워진 뒤)에 시작하므로 시간이 겹치지 않고, 초안에는 이 레포의 동작만 남는다.
 
